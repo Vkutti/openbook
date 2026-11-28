@@ -16,6 +16,7 @@ from traders.breakout_trader import BreakoutTrader
 from traders.attention_trader import AttentionTrader
 
 from company.company import Company
+from simulation.recorder import RunRecorder
 
 import argparse
 import random
@@ -189,7 +190,7 @@ def spread_bps_gate(days, avg_spread_bps):
     return 5.0 <= avg_spread_bps <= 80.0
 
 
-def run_simulation(days=5, seed=None, verbose=False, plot=True):
+def run_simulation(days=5, seed=None, verbose=False, plot=True, record=False, runs_dir=None):
     seed_everything(seed)
 
     exchange = Exchange()
@@ -198,6 +199,17 @@ def run_simulation(days=5, seed=None, verbose=False, plot=True):
     symbols = list(companies.keys())
     primary = companies["ABC"]
     traders = build_traders(symbols)
+
+    recorder = None
+    if record:
+        trader_types = {str(t.trader_id): type(t).__name__ for t in traders}
+        recorder = RunRecorder(
+            seed=seed,
+            days=days,
+            symbols=symbols,
+            runs_dir=runs_dir,
+            trader_types=trader_types,
+        )
 
     simulation = Simulation(
         exchange,
@@ -211,6 +223,7 @@ def run_simulation(days=5, seed=None, verbose=False, plot=True):
         enable_session_prints=True,
         enable_circuit_breakers=True,
         seed=seed,
+        recorder=recorder,
     )
 
     initial_prices = {s: c.fundamental_value for s, c in companies.items()}
@@ -458,6 +471,11 @@ def run_simulation(days=5, seed=None, verbose=False, plot=True):
         results["plot_path"] = plot_path
 
     results["checks"] = checks
+    if recorder is not None:
+        results["run_id"] = recorder.run_id
+        results["run_dir"] = str(recorder.run_dir)
+        print(f"\nRecorded run: {recorder.run_id}")
+        print(f"Path:         {recorder.run_dir}")
     return results
 
 
@@ -467,6 +485,8 @@ def parse_args(argv=None):
     parser.add_argument("--seed", type=int, default=42, help="RNG seed for reproducibility")
     parser.add_argument("--no-plot", action="store_true", help="Skip saving a plot")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--record", action="store_true", help="Write JSONL run under runs/")
+    parser.add_argument("--runs-dir", default=None, help="Override runs directory")
     return parser.parse_args(argv)
 
 
@@ -477,6 +497,8 @@ def main(argv=None):
         seed=args.seed,
         verbose=args.verbose,
         plot=not args.no_plot,
+        record=args.record,
+        runs_dir=args.runs_dir,
     )
 
 

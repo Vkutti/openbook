@@ -3,3 +3,6 @@ matplotlib
 pandas
 mplfinance
 pytest
+fastapi
+uvicorn[standard]
+httpx

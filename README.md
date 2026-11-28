@@ -6,12 +6,27 @@ Python limit-order-book market with heterogeneous agents, multi-name listings, a
 
 ```bash
 python main.py --days 5 --seed 42
+python main.py --days 5 --seed 42 --record
 python main.py --days 21 --seed 7
 pytest
 python experiments/stylized_facts.py --seeds 30 --days 21
+uvicorn api.app:app --reload
 ```
 
-`--seed` makes runs reproducible. Without a fixed seed, strategy P&L is a single noisy sample.
+`--seed` makes runs reproducible. `--record` writes a JSONL event log under `runs/<run_id>/` (meta, events, tick index) for replay.
+
+### Replay API (Slice 2)
+
+```bash
+# after a --record run
+uvicorn api.app:app --host 127.0.0.1 --port 8000
+curl http://127.0.0.1:8000/runs
+curl 'http://127.0.0.1:8000/runs/<run_id>/snapshot?t=100'
+# WebSocket: ws://127.0.0.1:8000/runs/<run_id>/play
+#   client cmds: {"cmd":"pause"|"resume"|"speed"|"seek", "value"|"tick": ...}
+```
+
+Payloads keep the observation contract: no live `Company`, no true FV, headlines expose sign/intensity only.
 
 ## Time & session
 
@@ -72,16 +87,18 @@ Multi-seed stylized facts (`experiments/stylized_facts.py`):
 exchange/      OrderBook, ticks, MarketState / PublicHeadline
 company/       Company, Economy, sector, events
 traders/       strategies
-simulation/    SimClock, Simulation, Event
+simulation/    SimClock, Simulation, Event, recorder, run_store
+api/           FastAPI replay (list / snapshot / WebSocket play)
+runs/          recorded JSONL runs (gitignored)
 experiments/   multi-seed stylized facts
-main.py        CLI entry (`--days`, `--seed`)
+main.py        CLI entry (`--days`, `--seed`, `--record`)
 tests/
 ```
 
 ## Roadmap
 
-**Done:** realism core, multi-name listings, open/close cross, depth, sector/liquidity events, expanded strategies, rolling breakers, observation contract, seed/CLI, stylized-fact harness.
+**Done:** realism core, multi-name listings, open/close cross, depth, sector/liquidity events, expanded strategies, rolling breakers, observation contract, seed/CLI, stylized-fact harness, **run recorder + FastAPI replay (Slice 2)**.
 
-**Next (UI platform):** run recorder, FastAPI replay, exchange front-end (chart/book/tape/scrubber), optional user paper trading.
+**Next (Slice 3):** Vite/React exchange UI — chart, book, tape, agent panel, scrubber.
 
-**Later:** shorts, ex-div to holders, earnings calendar, maker–taker, options.
+**Later:** paper trading, experiment lab UI, shorts, ex-div to holders, earnings calendar, maker–taker, options.

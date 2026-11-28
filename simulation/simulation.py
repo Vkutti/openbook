@@ -43,12 +43,14 @@ class Simulation:
         enable_session_prints=None,
         enable_circuit_breakers=True,
         seed=None,
+        recorder=None,
     ):
         self.exchange = exchange
         self.exchange.fee_rate = fee_rate
 
         self.traders = traders
         self.trader_map = {trader.trader_id: trader for trader in traders}
+        self.recorder = recorder
 
         if companies is not None:
             self.companies = dict(companies)
@@ -307,6 +309,13 @@ class Simulation:
         self.total_fees += fee * 2
 
         symbol = trade.symbol or self.primary_symbol
+        trade.symbol = symbol
+        if self.recorder is not None:
+            self.recorder.record_trade(
+                trade,
+                buy_type=type(buyer).__name__,
+                sell_type=type(seller).__name__,
+            )
         self._company_for(symbol).update_market_stats(trade.price)
         self._update_breaker_ref(symbol, trade.price)
         self._maybe_halt(symbol, trade.price)
@@ -334,6 +343,13 @@ class Simulation:
             )
             self.halt_counts[symbol] = self.halt_counts.get(symbol, 0) + 1
             self.breaker_ref[symbol] = price
+            if self.recorder is not None:
+                self.recorder.record_halt(
+                    self.current_tick,
+                    symbol,
+                    self.halted_until[symbol],
+                    price=price,
+                )
             cancelled = []
             for trader in self.traders:
                 if getattr(trader, "symbol", None) == symbol:
@@ -469,6 +485,8 @@ class Simulation:
         self.recent_events.append(event)
         self.event_history.append(event)
         self._prune_recent_events()
+        if self.recorder is not None:
+            self.recorder.record_headline(event)
 
     def _run_auction(self, symbol, phase):
         book = self._book(symbol)
@@ -508,15 +526,18 @@ class Simulation:
 
         company.update_market_stats(price)
         self._update_breaker_ref(symbol, price)
-        self.session_prints.append(
-            {
-                "tick": self.current_tick,
-                "symbol": symbol,
-                "phase": phase,
-                "price": price,
-                "volume": matched_qty,
-            }
-        )
+        print_rec = {
+            "tick": self.current_tick,
+            "symbol": symbol,
+            "phase": phase,
+            "price": price,
+            "volume": matched_qty,
+        }
+        self.session_prints.append(print_rec)
+        if self.recorder is not None:
+            self.recorder.record_auction(
+                self.current_tick, symbol, phase, price, volume=matched_qty
+            )
         if phase == "close":
             self.prior_close[symbol] = price
             self.breaker_ref[symbol] = price
@@ -589,6 +610,8 @@ class Simulation:
             self.recent_events.append(event)
             self.event_history.append(event)
             self._prune_recent_events()
+            if self.recorder is not None:
+                self.recorder.record_headline(event)
             self.next_economic_event += random.randint(
                 max(1, self.economic_interval // 2),
                 self.economic_interval * 2,
@@ -639,6 +662,8 @@ class Simulation:
             series["last"].append(state.last_trade_price)
             series["fv"].append(company.fundamental_value)
             series["spread"].append(state.spread)
+            if self.recorder is not None:
+                self.recorder.record_bbo(self.current_tick, symbol, state)
 
         primary = self.symbol_series[self.primary_symbol]
         self.bid_data.append(primary["bid"][-1])
@@ -712,6 +737,15 @@ class Simulation:
             self.process_event(event)
 
         self._refund_all_resting()
+        if self.recorder is not None:
+            self.recorder.finalize(
+                {
+                    "halt_counts": dict(self.halt_counts),
+                    "total_fees": self.total_fees,
+                    "trade_count": len(self.exchange.trade_history),
+                    "auction_count": len(self.session_prints),
+                }
+            )
 
         return (
             self.bid_data,
