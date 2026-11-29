@@ -23,6 +23,7 @@ from simulation.calendar import (
     phase_from_calendar,
     wall_to_session_minute,
 )
+from simulation.checkpoint import load_latest_checkpoint, save_checkpoint
 from simulation.clock import Clock, MINUTES_PER_DAY, RealClock
 from simulation.live_recorder import LiveDayRecorder
 from simulation.session import EXCHANGE_TZ, SessionPhase
@@ -56,6 +57,8 @@ class LiveRunner:
         runs_dir=None,
         recorder: LiveDayRecorder | None = None,
         auto_record: bool = True,
+        checkpoint_every_minutes: int = 5,
+        auto_restore: bool = True,
     ):
         if session_mode not in ("nyse", "always_open"):
             raise ValueError("session_mode must be 'nyse' or 'always_open'")
@@ -74,11 +77,15 @@ class LiveRunner:
         self.runs_dir = runs_dir
         self.auto_record = auto_record
         self.recorder = recorder
+        self.checkpoint_every_minutes = max(1, int(checkpoint_every_minutes))
+        self.auto_restore = auto_restore
         self._epoch: Optional[datetime] = None
         self._last_status: Optional[RunnerStatus] = None
         self._last_phase: Optional[SessionPhase] = None
         self._day_summary_written = False
         self._last_flushed_tick = -1
+        self._last_checkpoint_tick = -1
+        self._restored = False
 
         self.simulation.live_mode = True
         if self.recorder is not None:
@@ -107,6 +114,42 @@ class LiveRunner:
         )
         self.simulation.recorder = self.recorder
         self._day_summary_written = False
+        # Attempt restore once per trading day after recorder is ready
+        if self.auto_restore and not self._restored:
+            self._try_restore_from_checkpoint()
+
+    def _try_restore_from_checkpoint(self) -> bool:
+        if self.recorder is None:
+            return False
+        loaded = load_latest_checkpoint(self.recorder.run_dir)
+        if loaded is None:
+            self._restored = True  # nothing to restore; don't retry forever
+            return False
+        sim, tick = loaded
+        sim.live_mode = True
+        sim.recorder = self.recorder
+        self.simulation = sim
+        self.recorder.truncate_to_tick(tick)
+        self._last_checkpoint_tick = tick
+        self._last_flushed_tick = tick
+        self._restored = True
+        return True
+
+    def _maybe_checkpoint(self, force: bool = False):
+        if self.recorder is None:
+            return None
+        tick = self.simulation.current_tick
+        if not force:
+            if tick < 0:
+                return None
+            if self._last_checkpoint_tick >= 0:
+                if tick - self._last_checkpoint_tick < self.checkpoint_every_minutes:
+                    return None
+            elif tick < self.checkpoint_every_minutes:
+                return None
+        path = save_checkpoint(self.simulation, self.recorder.run_dir, tick=tick)
+        self._last_checkpoint_tick = tick
+        return path
 
     def _ensure_started(self):
         if not self.simulation._started:
@@ -136,6 +179,18 @@ class LiveRunner:
         abs_tick = self.day_base_tick + sm
         return abs_tick, sm, phase
 
+    def _reanchor_always_open_epoch(self, now: datetime, current_tick: int):
+        """Align wall-clock target with a restored (or otherwise ahead) sim tick.
+
+        After checkpoint restore, ``current_tick`` can be far ahead of a fresh
+        ``_epoch``. Without re-anchoring, ``poll`` waits until target catches up
+        and the desk looks frozen.
+        """
+        if self.session_mode != "always_open":
+            return
+        minutes = max(0, int(current_tick) - self.day_base_tick)
+        self._epoch = now - timedelta(seconds=(minutes * 60.0) / self.time_scale)
+
     def _emit_session_if_changed(self, phase: SessionPhase, tick: int):
         if self.recorder is None:
             return
@@ -159,45 +214,54 @@ class LiveRunner:
             self.recorder.record_book(tick, symbol, state, force=force)
 
     def _maybe_day_summary(self, phase: SessionPhase, tick: int):
+        """Prefer Simulation._end_of_day summaries; only emit a stub if none yet."""
         if self.recorder is None or self._day_summary_written:
             return
         if phase not in (SessionPhase.CLOSING, SessionPhase.CLOSED):
             return
         if self.session_mode == "nyse" and phase == SessionPhase.CLOSED:
-            # Only write once we have actually traded this day
             if self.simulation.current_tick <= 0 and not self.simulation.exchange.trade_history:
                 return
         elif phase != SessionPhase.CLOSING:
             return
 
-        by_symbol = {}
-        for sym in self.simulation.companies:
-            book = self.simulation.exchange.get_book(sym)
-            last = book.get_last_trade_price()
-            by_symbol[sym] = {
-                "last": last,
-                "volume": book.current_volume,
-                "best_bid": book.get_best_bid(),
-                "best_ask": book.get_best_ask(),
-            }
+        # Simulation already writes a full day_summary via the recorder
+        if self.simulation.daily_summaries:
+            self._day_summary_written = True
+            return
+
+        # Fallback stub (e.g. auctions disabled mid-catch-up)
+        summary = {
+            "trading_date": self.recorder.trading_date,
+            "day": self.simulation.clock.day,
+            "trade_count": len(self.simulation.exchange.trade_history),
+            "total_fees": round(self.simulation.total_fees, 4),
+            "strategies": [],
+            "symbols": {},
+        }
         self.recorder.record_day_summary(
-            max(tick, self.simulation.current_tick),
-            {
-                "trading_date": self.recorder.trading_date,
-                "trade_count": len(self.simulation.exchange.trade_history),
-                "total_fees": round(self.simulation.total_fees, 4),
-                "symbols": by_symbol,
-                "halt_counts": dict(self.simulation.halt_counts),
-            },
+            max(tick, self.simulation.current_tick), summary
         )
         self._day_summary_written = True
 
     def poll(self) -> RunnerStatus:
         """Advance the simulation to the wall-clock target tick (catch-up if behind)."""
-        self._ensure_started()
         now = self.clock.now()
+        if self._epoch is None:
+            self._epoch = now
+        # Recorder + optional checkpoint restore before start(), so RNG is not burned
         self._ensure_recorder(now)
+        self._ensure_started()
         target, session_minute, phase = self.target_tick_at(now)
+
+        # Checkpoint restore (or a prior catch-up) can leave sim ahead of wall target
+        if (
+            self.session_mode == "always_open"
+            and target is not None
+            and self.simulation.current_tick > target
+        ):
+            self._reanchor_always_open_epoch(now, self.simulation.current_tick)
+            target, session_minute, phase = self.target_tick_at(now)
 
         catching_up = False
         prev_tick = self.simulation.current_tick
@@ -221,8 +285,12 @@ class LiveRunner:
             if self.simulation.current_tick != self._last_flushed_tick:
                 self.recorder.flush_tick()
                 self._last_flushed_tick = self.simulation.current_tick
+            # Periodic intraday checkpoint (and after catch-up lands)
+            self._maybe_checkpoint(force=catching_up and self.simulation.current_tick > 0)
 
         self._maybe_day_summary(phase, tick_for_events or 0)
+        if phase in (SessionPhase.CLOSING, SessionPhase.CLOSED) and target is not None:
+            self._maybe_checkpoint(force=True)
 
         nxt = None
         if phase == SessionPhase.CLOSED and self.session_mode == "nyse":
@@ -263,6 +331,8 @@ class LiveRunner:
         return status
 
     def close(self):
+        if self.recorder is not None:
+            self._maybe_checkpoint(force=True)
         if self.recorder is not None and not self.recorder._closed:
             self.recorder.finalize(
                 {

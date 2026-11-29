@@ -101,3 +101,17 @@ def series_day(trading_date, symbol, runs_dir=None, to_tick=None):
 def strategies_day(trading_date, runs_dir=None, to_tick=None):
     run_id = day_run_id(trading_date)
     return strategy_stats(run_id, runs_dir=live_root(runs_dir), to_tick=to_tick)
+
+
+def day_summary_event(trading_date, runs_dir=None):
+    """Return the latest ``day_summary`` event for a live day, if any."""
+    summary = None
+    for event in iter_day_events(trading_date, runs_dir=runs_dir):
+        if event.get("type") == "day_summary":
+            summary = event
+    if summary is None:
+        raise FileNotFoundError(f"no day_summary for {day_run_id(trading_date)}")
+    # Strip internal fields that must not leak
+    out = {k: v for k, v in summary.items() if k not in ("seed", "magnitude")}
+    out["seed"] = None
+    return out

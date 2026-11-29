@@ -291,6 +291,56 @@ class LiveDayRecorder:
             intensity=event.intensity,
         )
 
+    def truncate_to_tick(self, max_tick: int):
+        """Keep only events with ``tick <= max_tick``; rebuild index and reopen append.
+
+        Used after checkpoint restore so the log does not contain post-checkpoint
+        events from a crashed process.
+        """
+        max_tick = int(max_tick)
+        if self._closed:
+            raise RuntimeError("cannot truncate a finalized recorder")
+
+        self._fh.flush()
+        self._fh.close()
+
+        kept = []
+        if self.events_path.is_file():
+            with open(self.events_path, encoding="utf-8") as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    event = json.loads(line)
+                    if int(event["tick"]) <= max_tick:
+                        kept.append(line if line.endswith("\n") else line + "\n")
+
+        tmp = self.events_path.with_suffix(".jsonl.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.writelines(kept)
+        tmp.replace(self.events_path)
+
+        self._tick_offsets = {}
+        self._event_count = 0
+        self._min_tick = None
+        self._max_tick = None
+        self._offset = 0
+        for line in kept:
+            event = json.loads(line)
+            tick = int(event["tick"])
+            if tick not in self._tick_offsets:
+                self._tick_offsets[tick] = self._offset
+            self._offset += len(line.encode("utf-8"))
+            self._event_count += 1
+            if self._min_tick is None or tick < self._min_tick:
+                self._min_tick = tick
+            if self._max_tick is None or tick > self._max_tick:
+                self._max_tick = tick
+
+        self._fh = open(self.events_path, "a", encoding="utf-8")
+        self._write_index()
+        self._write_meta()
+        return self._event_count
+
     def finalize(self, extra_meta=None):
         if self._closed:
             return str(self.run_dir)
@@ -304,6 +354,12 @@ class LiveDayRecorder:
         self._fh.close()
         self._closed = True
         return str(self.run_dir)
+
+    def abandon(self):
+        """Close the file handle without finalize (crash / process exit simulation)."""
+        if not self._closed and not self._fh.closed:
+            self._fh.flush()
+            self._fh.close()
 
     def close(self):
         if not self._closed:

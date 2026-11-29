@@ -19,6 +19,10 @@ python -m engine.live_worker --session nyse
 # ASE_LIVE=0 replay-only; ASE_SESSION=nyse|always_open; ASE_PRODUCTION=1 disables time_scale≠1
 uvicorn api.app:app --host 127.0.0.1 --port 8000
 cd frontend && npm install && npm run dev
+
+# Production-like: API + worker share a volume (see docs/DEPLOY.md)
+cp .env.example .env   # set ASE_CORS_ORIGINS
+docker compose up -d --build
 ```
 
 `--seed` makes runs reproducible. `--record` writes a JSONL event log under `runs/<run_id>/` (meta, events, tick index) for replay.
@@ -111,10 +115,8 @@ tests/
 
 ## Roadmap
 
-**Done:** realism core, multi-name listings, open/close cross, depth, sector/liquidity events, expanded strategies, rolling breakers, observation contract, seed/CLI, stylized-fact harness, run recorder + FastAPI replay (**Slice 2**), exchange UI (**Slice 3**).
+**Done:** realism core, multi-name listings, open/close cross, depth, sector/liquidity events, expanded strategies, rolling breakers, observation contract, seed/CLI, stylized-fact harness, run recorder + FastAPI replay (**Slice 2**), exchange UI (**Slice 3**), live NYSE-hours engine + desk (**Phases 1–7**), Docker API+worker deploy skeleton (**Phase 8** — see `docs/DEPLOY.md`).
 
-**In progress — Live NYSE-hours exchange:** steppable sim, `LiveRunner` + NYSE calendar, per-day `LiveDayRecorder` (`runs/live/<date>/`, `seed: null`), API tails the log (`/live`, `/days`, WS fan-out). Session switch: `ASE_SESSION=nyse|always_open`. Matching stays in `exchange/`.
-
-**Next:** live worker loop (PRE_OPEN → continuous), live WS feed, hosted deploy; after-hours replay of the day.
+**Next:** Phase 9 validation / README polish; public host when credentials are ready.
 
 **Later:** paper trading, shorts, ex-div, earnings calendar, maker–taker, options.

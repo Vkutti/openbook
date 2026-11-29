@@ -19,12 +19,17 @@ from company.liquidity_event import (
 from company.economy import Economy
 from simulation.clock import SimClock, MINUTES_PER_DAY
 from simulation.events import Event
+from simulation.lifecycle import (
+    BrokeAgentPolicy,
+    EquityTracker,
+    build_daily_summary,
+    mark_price,
+)
 from simulation.session import SessionPhase
 
 import random
 import heapq
 import time
-from itertools import count
 
 
 class Simulation:
@@ -50,6 +55,9 @@ class Simulation:
         event_history_limit=2_000,
         series_limit=MINUTES_PER_DAY * 2,
         session_prints_limit=500,
+        broke_policy_mode="recapitalize",
+        broke_min_equity=100.0,
+        enable_broke_policy=None,
     ):
         self.exchange = exchange
         self.exchange.fee_rate = fee_rate
@@ -65,6 +73,18 @@ class Simulation:
         self.session_prints_limit = int(session_prints_limit)
         self._started = False
         self._finished = False
+        # Broke-agent policy defaults ON for live, OFF for seeded batch (preserves pins)
+        if enable_broke_policy is None:
+            enable_broke_policy = bool(live_mode)
+        self.enable_broke_policy = bool(enable_broke_policy)
+        self.equity_tracker = EquityTracker()
+        self.broke_policy = BrokeAgentPolicy(
+            mode=broke_policy_mode,
+            min_equity=float(broke_min_equity),
+        )
+        self.daily_summaries = []
+        self._equity_day = None
+        self._day_open_marked = False
 
         if companies is not None:
             self.companies = dict(companies)
@@ -130,7 +150,7 @@ class Simulation:
         self.time_labels = []
 
         self.event_queue = []
-        self.event_counter = count()
+        self._event_seq = 0  # plain int — pickle-safe (itertools.count deprecated)
         self.previous_tick = 0
 
         self.company_update_interval = MINUTES_PER_DAY
@@ -175,6 +195,12 @@ class Simulation:
             s: {"bid": [], "ask": [], "mid": [], "last": [], "fv": [], "spread": []}
             for s in self.companies
         }
+
+    def _next_event_id(self):
+        # Match former itertools.count() sequence: 0, 1, 2, ...
+        n = self._event_seq
+        self._event_seq += 1
+        return n
 
     def _book(self, symbol=None):
         return self.exchange.get_book(symbol or self.primary_symbol)
@@ -476,7 +502,7 @@ class Simulation:
 
     def initialize_events(self):
         self.event_queue.clear()
-        self.event_counter = count()
+        self._event_seq = 0
         self.total_fees = 0.0
         self.current_tick = 0
         self.clock.advance_to(0)
@@ -484,6 +510,11 @@ class Simulation:
         self._last_print_day = -1
         self._close_print_done_day = -1
         self.session_prints.clear()
+        self.daily_summaries.clear()
+        self._equity_day = None
+        self._day_open_marked = False
+        self.broke_policy.recap_log.clear()
+        self.equity_tracker = EquityTracker()
 
         for company in self.companies.values():
             company.sentiment.set(0.0)
@@ -515,7 +546,7 @@ class Simulation:
             first_tick = random.randint(0, 5)
             heapq.heappush(
                 self.event_queue,
-                Event(first_tick, next(self.event_counter), trader),
+                Event(first_tick, self._next_event_id(), trader),
             )
 
     def _prune_recent_events(self):
@@ -602,8 +633,50 @@ class Simulation:
             self.prior_close[symbol] = price
             self.breaker_ref[symbol] = price
 
+    def _prices_for_marks(self) -> dict:
+        return {sym: mark_price(self, sym) for sym in self.companies}
+
+    def _mark_day_open(self):
+        day = self.clock.day
+        if self._equity_day == day and self._day_open_marked:
+            return
+        prices = self._prices_for_marks()
+        self.equity_tracker.open_day(day, self.traders, prices)
+        self._equity_day = day
+        self._day_open_marked = True
+
+    def _end_of_day(self, day: int):
+        """Equity close, broke-agent policy, public daily summary."""
+        prices = self._prices_for_marks()
+        if not self._day_open_marked or self._equity_day != day:
+            self.equity_tracker.open_day(day, self.traders, prices)
+            self._equity_day = day
+            self._day_open_marked = True
+        equity_result = self.equity_tracker.close_day(self.traders, prices)
+        lifecycle_actions = []
+        if self.enable_broke_policy:
+            lifecycle_actions = self.broke_policy.apply(self, prices)
+        summary = build_daily_summary(
+            self,
+            day,
+            equity_result=equity_result,
+            lifecycle_actions=lifecycle_actions,
+        )
+        self.daily_summaries.append(summary)
+        if self.recorder is not None and hasattr(self.recorder, "record_day_summary"):
+            self.recorder.record_day_summary(self.current_tick, summary)
+        self._day_open_marked = False
+
     def _maybe_run_session_prints(self):
         if not self.enable_session_prints:
+            # Still track days when auctions disabled
+            day = self.clock.day
+            sm = self.clock.session_minute
+            if sm == 0:
+                self._mark_day_open()
+            if sm == MINUTES_PER_DAY - 1 and self._close_print_done_day != day:
+                self._end_of_day(day)
+                self._close_print_done_day = day
             return
         day = self.clock.day
         sm = self.clock.session_minute
@@ -612,11 +685,13 @@ class Simulation:
                 if not self._is_halted(symbol):
                     self._run_auction(symbol, "open")
             self._last_print_day = day
+            self._mark_day_open()
         if sm == MINUTES_PER_DAY - 1 and self._close_print_done_day != day:
             for symbol in self.companies:
                 if not self._is_halted(symbol):
                     self._run_auction(symbol, "close")
             self._close_print_done_day = day
+            self._end_of_day(day)
 
     def _maybe_run_auctions(self):
         self._maybe_run_session_prints()
@@ -753,7 +828,7 @@ class Simulation:
             wait = max(1, int(random.expovariate(1 / max(trader.average_wait, 1))))
             heapq.heappush(
                 self.event_queue,
-                Event(self.current_tick + wait, next(self.event_counter), trader),
+                Event(self.current_tick + wait, self._next_event_id(), trader),
             )
             self._record_sample()
             return
@@ -775,7 +850,7 @@ class Simulation:
         wait = max(1, int(random.expovariate(1 / max(trader.average_wait, 1))))
         heapq.heappush(
             self.event_queue,
-            Event(self.current_tick + wait, next(self.event_counter), trader),
+            Event(self.current_tick + wait, self._next_event_id(), trader),
         )
 
         expired = self.exchange.cancel_expired_orders(self.current_tick)
@@ -864,6 +939,16 @@ class Simulation:
         """Refund resting orders and finalize recorder. Idempotent."""
         if self._finished:
             return self._result_tuple()
+        # Close equity for a partial final day if the close print never ran.
+        # Skip a zero-width day that was only opened at the horizon boundary.
+        if self._day_open_marked and self._equity_day is not None:
+            already = (
+                self.daily_summaries
+                and self.daily_summaries[-1].get("day") == self._equity_day
+            )
+            day_start = self._equity_day * MINUTES_PER_DAY
+            if not already and self.current_tick > day_start:
+                self._end_of_day(self._equity_day)
         self._refund_all_resting()
         if self.recorder is not None:
             self.recorder.finalize(
@@ -872,6 +957,7 @@ class Simulation:
                     "total_fees": self.total_fees,
                     "trade_count": len(self.exchange.trade_history),
                     "auction_count": len(self.session_prints),
+                    "daily_summary_count": len(self.daily_summaries),
                 }
             )
         self._finished = True
@@ -934,7 +1020,7 @@ class Simulation:
                 series[key].clear()
 
         self.event_queue.clear()
-        self.event_counter = count()
+        self._event_seq = 0
         self.current_tick = 0
         self.previous_tick = 0
         self.total_fees = 0.0

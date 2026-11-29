@@ -7,8 +7,6 @@ from exchange.enums import Side, OrderType
 
 
 class IndexFundTrader:
-    """Passive buyer providing steady demand flow."""
-
     def __init__(self, name, money, shares, orders):
         self.name = name
         self.trader_id = uuid.uuid4()

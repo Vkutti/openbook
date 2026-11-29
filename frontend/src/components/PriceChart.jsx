@@ -32,8 +32,8 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
     if (!containerRef.current) return undefined
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { type: ColorType.Solid, color: '#121922' },
-        textColor: '#8493A5',
+        background: { type: ColorType.Solid, color: '#161b22' },
+        textColor: '#8b96a5',
         fontFamily: 'IBM Plex Mono, monospace',
         fontSize: 11,
       },
@@ -42,30 +42,30 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
         priceFormatter: (p) => p.toFixed(2),
       },
       grid: {
-        vertLines: { color: '#1A2531' },
-        horzLines: { color: '#1A2531' },
+        vertLines: { color: '#1a212b' },
+        horzLines: { color: '#1a212b' },
       },
       rightPriceScale: {
-        borderColor: '#263442',
+        borderColor: '#2a3340',
         scaleMargins: { top: 0.12, bottom: 0.12 },
       },
       timeScale: {
-        borderColor: '#263442',
+        borderColor: '#2a3340',
         timeVisible: true,
         secondsVisible: false,
         tickMarkFormatter: (t) => tickToLabel(t),
       },
       crosshair: {
         mode: CrosshairMode.Magnet,
-        vertLine: { color: '#3B82F6', labelBackgroundColor: '#1A2531' },
-        horzLine: { color: '#3B82F6', labelBackgroundColor: '#1A2531' },
+        vertLine: { color: '#2962ff', labelBackgroundColor: '#1a212b' },
+        horzLine: { color: '#2962ff', labelBackgroundColor: '#1a212b' },
       },
       width: containerRef.current.clientWidth,
       height: containerRef.current.clientHeight || 360,
     })
 
     const line = chart.addSeries(LineSeries, {
-      color: '#3B82F6',
+      color: '#2962ff',
       lineWidth: 2,
       priceLineVisible: false,
       lastValueVisible: true,

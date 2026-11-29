@@ -85,10 +85,9 @@ def test_live_runner_rejects_time_scale_in_production():
         LiveRunner(sim, session_mode="nyse", time_scale=10.0, production=True)
 
 
-def test_live_runner_catch_up_nyse():
+def test_live_runner_catch_up_nyse(tmp_path):
     seed_everything(7)
     companies = build_companies()
-    # Small trader set for speed — still exercises pacing
     traders = build_traders(list(companies.keys()))[:40]
     sim = Simulation(
         Exchange(),
@@ -101,20 +100,25 @@ def test_live_runner_catch_up_nyse():
         seed=7,
         live_mode=True,
     )
-    # Start mid-morning: should catch up from tick 0 → 60 without sleeping per tick
     clock = ManualClock(datetime(2024, 6, 3, 10, 30, 0, tzinfo=EXCHANGE_TZ))
-    runner = LiveRunner(sim, clock=clock, session_mode="nyse", time_scale=1.0)
+    runner = LiveRunner(
+        sim,
+        clock=clock,
+        session_mode="nyse",
+        time_scale=1.0,
+        runs_dir=tmp_path,
+        auto_restore=False,
+    )
     status = runner.poll()
     assert status.session_minute == 60
     assert status.target_tick == 60
-    # advance_to(60) processes events with tick <= 60
-    assert sim.current_tick <= 60
+    assert runner.simulation.current_tick <= 60
     assert status.phase == SessionPhase.CONTINUOUS.value
     assert status.time_label == "10:30"
     assert status.catching_up is True
 
 
-def test_live_runner_closed_on_holiday():
+def test_live_runner_closed_on_holiday(tmp_path):
     seed_everything(1)
     companies = build_companies()
     sim = Simulation(
@@ -127,14 +131,16 @@ def test_live_runner_closed_on_holiday():
         live_mode=True,
     )
     clock = ManualClock(datetime(2024, 7, 4, 11, 0, tzinfo=EXCHANGE_TZ))
-    runner = LiveRunner(sim, clock=clock, session_mode="nyse")
+    runner = LiveRunner(
+        sim, clock=clock, session_mode="nyse", runs_dir=tmp_path, auto_restore=False
+    )
     status = runner.poll()
     assert status.phase == SessionPhase.CLOSED.value
     assert status.target_tick is None
     assert status.next_open is not None
 
 
-def test_live_runner_always_open_advances_with_scale():
+def test_live_runner_always_open_advances_with_scale(tmp_path):
     seed_everything(3)
     companies = build_companies()
     sim = Simulation(
@@ -148,11 +154,55 @@ def test_live_runner_always_open_advances_with_scale():
     )
     clock = ManualClock(datetime(2024, 6, 3, 12, 0, tzinfo=EXCHANGE_TZ))
     runner = LiveRunner(
-        sim, clock=clock, session_mode="always_open", time_scale=60.0
-    )  # 1 wall sec → 1 sim minute
-    runner.poll()  # epoch set
-    clock.sleep(5)  # 5 wall seconds → 5 sim minutes at scale 60? 
-    # elapsed * scale / 60 = session minutes: 5 * 60 / 60 = 5
+        sim,
+        clock=clock,
+        session_mode="always_open",
+        time_scale=60.0,
+        runs_dir=tmp_path,
+        auto_restore=False,
+    )
+    runner.poll()
+    clock.sleep(5)
     status = runner.poll()
     assert status.target_tick == 5
     assert status.phase == SessionPhase.CONTINUOUS.value
+
+
+def test_always_open_reanchors_when_sim_ahead_of_wall(tmp_path):
+    """Checkpoint restore leaves current_tick ahead of a fresh epoch — keep trading."""
+    seed_everything(11)
+    companies = build_companies()
+    sim = Simulation(
+        Exchange(),
+        build_traders(list(companies.keys()))[:20],
+        companies=companies,
+        days=1,
+        economy=Economy(0.05),
+        seed=11,
+        live_mode=True,
+    )
+    clock = ManualClock(datetime(2024, 6, 3, 12, 0, tzinfo=EXCHANGE_TZ))
+    runner = LiveRunner(
+        sim,
+        clock=clock,
+        session_mode="always_open",
+        time_scale=60.0,
+        runs_dir=tmp_path,
+        auto_restore=False,
+    )
+    runner.poll()
+    clock.sleep(10)
+    runner.poll()
+    ahead = runner.simulation.current_tick
+    assert ahead >= 10
+
+    # Simulate a process restart: fresh epoch while sim tick stays ahead
+    runner._epoch = clock.now()
+    stuck = runner.poll()
+    assert stuck.current_tick == ahead
+    assert stuck.target_tick == ahead  # re-anchored, not stuck at ~0
+
+    clock.sleep(3)
+    moved = runner.poll()
+    assert moved.target_tick == ahead + 3
+    assert moved.current_tick == ahead + 3

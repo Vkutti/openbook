@@ -1,10 +1,39 @@
-const API_BASE = import.meta.env.VITE_API_BASE || '/api'
+/**
+ * API / WebSocket base URL helpers.
+ *
+ * Dev (Vite): leave VITE_API_BASE unset → `/api` and `/ws` via proxy.
+ * Production (Vercel): set VITE_API_BASE to the public API origin, e.g.
+ *   VITE_API_BASE=https://api.example.com
+ * WebSockets use the same host (http→ws, https→wss) unless VITE_WS_BASE is set.
+ */
+
+const API_BASE = (import.meta.env.VITE_API_BASE || '/api').replace(/\/$/, '')
+
+function wsOriginFromApiBase(apiBase) {
+  if (import.meta.env.VITE_WS_BASE) {
+    return String(import.meta.env.VITE_WS_BASE).replace(/\/$/, '')
+  }
+  // Absolute API URL → derive ws/wss origin
+  if (/^https?:\/\//i.test(apiBase)) {
+    const u = new URL(apiBase)
+    u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'
+    return u.origin
+  }
+  // Relative (Vite proxy): same page host under /ws
+  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
+  return `${proto}://${window.location.host}/ws`
+}
 
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { Accept: 'application/json', ...(options.headers || {}) },
-    ...options,
-  })
+  let res
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      headers: { Accept: 'application/json', ...(options.headers || {}) },
+      ...options,
+    })
+  } catch {
+    throw new Error('API unreachable — is the backend running on :8000?')
+  }
   if (!res.ok) {
     let detail = res.statusText
     try {
@@ -49,10 +78,8 @@ export function getStrategies(runId, tick) {
 }
 
 export function playSocketUrl(runId) {
-  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  const host = window.location.host
-  // Vite proxies /ws → backend
-  return `${proto}://${host}/ws/runs/${encodeURIComponent(runId)}/play`
+  const base = wsOriginFromApiBase(API_BASE)
+  return `${base}/runs/${encodeURIComponent(runId)}/play`
 }
 
 export function getLiveStatus() {
@@ -74,7 +101,42 @@ export function getLiveStrategies() {
 }
 
 export function liveSocketUrl() {
-  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  const host = window.location.host
-  return `${proto}://${host}/ws/live/stream`
+  const base = wsOriginFromApiBase(API_BASE)
+  return `${base}/live/stream`
+}
+
+export function getSession() {
+  return request('/session')
+}
+
+export function listDays() {
+  return request('/days')
+}
+
+export function getDay(tradingDate) {
+  return request(`/days/${encodeURIComponent(tradingDate)}`)
+}
+
+export function getDaySnapshot(tradingDate, tick, { tapeLimit = 40, headlineLimit = 16 } = {}) {
+  const q = new URLSearchParams({
+    t: String(tick),
+    tape_limit: String(tapeLimit),
+    headline_limit: String(headlineLimit),
+  })
+  return request(`/days/${encodeURIComponent(tradingDate)}/snapshot?${q}`)
+}
+
+export function getDaySeries(tradingDate, symbol, tick) {
+  const q = new URLSearchParams({ symbol })
+  if (tick != null) q.set('t', String(tick))
+  return request(`/days/${encodeURIComponent(tradingDate)}/series?${q}`)
+}
+
+export function getDaySummary(tradingDate) {
+  return request(`/days/${encodeURIComponent(tradingDate)}/summary`)
+}
+
+export function getDayStrategies(tradingDate, tick) {
+  // reuse snapshot strategies via summary when available; fall back empty
+  return getDaySummary(tradingDate).catch(() => ({ strategies: [] }))
 }

@@ -1,0 +1,57 @@
+# Artificial Stock Exchange — API + live worker on one host.
+# Persistent volume keeps runs/live checkpoints across restarts.
+#
+#   cp .env.example .env   # set ASE_CORS_ORIGINS to your Vercel URL
+#   docker compose up -d --build
+#
+# Prefer deploying / restarting outside 9:30–16:00 ET.
+
+services:
+  worker:
+    build: .
+    command: ["python", "-m", "engine.live_worker", "--session", "${ASE_SESSION:-nyse}", "--production"]
+    environment:
+      ASE_PRODUCTION: "1"
+      ASE_SESSION: ${ASE_SESSION:-nyse}
+      ASE_RUNS_DIR: /data/runs
+      ASE_LOG_JSON: "1"
+      ASE_LOG_LEVEL: ${ASE_LOG_LEVEL:-INFO}
+      # Live is unseeded — do not set ASE_SEED in production
+    volumes:
+      - ase-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,pathlib; pathlib.Path(os.environ.get('ASE_RUNS_DIR','/data/runs')).mkdir(parents=True, exist_ok=True)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  api:
+    build: .
+    command: ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    ports:
+      - "${ASE_API_PORT:-8000}:8000"
+    environment:
+      ASE_PRODUCTION: "1"
+      ASE_LIVE: "0"
+      ASE_SEPARATE_WORKER: "1"
+      ASE_SESSION: ${ASE_SESSION:-nyse}
+      ASE_RUNS_DIR: /data/runs
+      ASE_CORS_ORIGINS: ${ASE_CORS_ORIGINS:-}
+      ASE_MAX_WS: ${ASE_MAX_WS:-64}
+      ASE_LOG_JSON: "1"
+      ASE_LOG_LEVEL: ${ASE_LOG_LEVEL:-INFO}
+    volumes:
+      - ase-data:/data
+    depends_on:
+      - worker
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  ase-data:

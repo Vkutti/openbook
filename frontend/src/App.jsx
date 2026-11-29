@@ -1,36 +1,73 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import './App.css'
-import { useReplay } from './hooks/useReplay'
 import { useLive } from './hooks/useLive'
+import { useSession } from './hooks/useSession'
+import { useDayReplay } from './hooks/useDayReplay'
+import { useArchive } from './hooks/useArchive'
 import PriceChart from './components/PriceChart'
 import OrderBook from './components/OrderBook'
 import Tape from './components/Tape'
 import Headlines from './components/Headlines'
 import AgentRadar from './components/AgentRadar'
 import Scrubber from './components/Scrubber'
+import DaySummaryCard from './components/DaySummaryCard'
 import { fmtPct, fmtPrice, tickToLabel } from './lib/format'
 
 export default function App() {
-  const [mode, setMode] = useState('live')
-  const replay = useReplay()
-  const live = useLive(mode === 'live')
+  const [mode, setMode] = useState('live') // live | archive
+  const session = useSession()
+  const live = useLive(mode === 'live' && session.isOpen)
+  const archive = useArchive(mode === 'archive')
 
-  const isLive = mode === 'live'
-  const symbols = isLive ? live.symbols : replay.symbols
-  const symbol = isLive ? live.symbol : replay.symbol
-  const setSymbol = isLive ? live.setSymbol : replay.setSymbol
-  const book = isLive ? live.book : replay.book
-  const snapshot = isLive ? live.snapshot : replay.snapshot
-  const series = isLive ? live.series : replay.series
-  const strategies = isLive ? live.strategies : replay.strategies
-  const lastPrice = isLive ? live.lastPrice : replay.lastPrice
-  const change = isLive ? live.change : replay.change
-  const tick = isLive ? live.tick : replay.tick
-  const error = isLive ? live.error : replay.error
-  const busy = isLive ? false : replay.busy
-  const phase = isLive ? live.phase : book?.session_phase || 'continuous'
+  const closedDayId = session.latestDay?.run_id || null
+  const dayReplay = useDayReplay(mode === 'live' && session.isClosed ? closedDayId : null, {
+    autoPlay: true,
+    defaultSpeed: 16,
+  })
+
+  const afterHours = mode === 'live' && session.isClosed
+  const isArchive = mode === 'archive'
+  const isLiveOpen = mode === 'live' && session.isOpen
+
+  const desk = useMemo(() => {
+    if (afterHours) return dayReplay
+    if (isArchive) return archive.active
+    return live
+  }, [afterHours, dayReplay, isArchive, archive.active, live])
+
+  const symbols = desk.symbols || []
+  const symbol = desk.symbol
+  const setSymbol = desk.setSymbol
+  const book = desk.book
+  const snapshot = desk.snapshot
+  const series = desk.series
+  const strategies = desk.strategies || []
+  const lastPrice = desk.lastPrice
+  const change = desk.change
+  const tick = desk.tick
+  const error = afterHours
+    ? dayReplay.error || session.error
+    : isArchive
+      ? archive.active.error || archive.listError
+      : live.error || session.error
+  const busy = afterHours
+    ? dayReplay.busy
+    : isArchive
+      ? archive.active.busy
+      : false
+  const phase = afterHours
+    ? 'closed'
+    : isArchive
+      ? book?.session_phase || 'continuous'
+      : live.phase || session.phase
   const halted = Boolean(book?.halted)
   const stress = book?.liquidity_stress ?? 1
+  const summary = afterHours
+    ? dayReplay.summary || session.latestSummary
+    : session.latestSummary
+
+  const showScrubber = afterHours || isArchive
+  const scrub = afterHours ? dayReplay : isArchive ? archive.active : null
 
   return (
     <div className="app">
@@ -39,9 +76,11 @@ export default function App() {
           <div className="brand-kicker">Artificial Exchange</div>
           <h1>Midnight Desk</h1>
           <p>
-            {isLive
-              ? 'Live simulated market — agents trade on wall clock.'
-              : 'Replay recorded sessions — chart, book, tape, and agent flow.'}
+            {afterHours
+              ? 'Market closed — last session replay and daily summary.'
+              : isArchive
+                ? 'Replay recorded batch runs and live session days.'
+                : 'Live simulated market — agents trade on the wall clock.'}
           </p>
         </div>
 
@@ -50,59 +89,64 @@ export default function App() {
           <div className="mode-toggle">
             <button
               type="button"
-              className={`mode-btn ${isLive ? 'active' : ''}`}
+              className={`mode-btn ${mode === 'live' ? 'active' : ''}`}
               onClick={() => setMode('live')}
             >
-              Live
+              Desk
             </button>
             <button
               type="button"
-              className={`mode-btn ${!isLive ? 'active' : ''}`}
-              onClick={() => setMode('replay')}
+              className={`mode-btn ${mode === 'archive' ? 'active' : ''}`}
+              onClick={() => setMode('archive')}
             >
-              Replay
+              Archive
             </button>
           </div>
-          {isLive && (
+          {mode === 'live' && session.isOpen && (
             <div className="live-meta mono">
               <div className={`live-dot ${live.connected ? 'on' : ''}`} />
               {live.connected ? 'stream connected' : 'connecting…'}
-              {live.status?.phase && <span>· {live.status.phase}</span>}
+              {session.phase && <span>· {session.phase}</span>}
+            </div>
+          )}
+          {afterHours && (
+            <div className="live-meta mono">
+              <div className="live-dot" />
+              closed · replay {closedDayId || '—'}
             </div>
           )}
         </div>
 
-        {!isLive && (
+        {isArchive && (
           <div className="sidebar-section">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2>Recorded runs</h2>
-              <button type="button" className="btn btn-ghost" onClick={replay.refreshRuns}>
+              <h2>Archives</h2>
+              <button type="button" className="btn btn-ghost" onClick={archive.refresh}>
                 Refresh
               </button>
             </div>
-            {replay.loadingRuns && <div className="muted" style={{ fontSize: 12 }}>Loading…</div>}
-            {replay.runsError && <div className="banner error">{replay.runsError}</div>}
-            {!replay.loadingRuns && replay.runs.length === 0 && (
+            {archive.loading && <div className="muted" style={{ fontSize: 12 }}>Loading…</div>}
+            {archive.listError && <div className="banner error">{archive.listError}</div>}
+            {!archive.loading && archive.items.length === 0 && (
               <div className="banner">
-                No runs yet. Record one:
+                No archives yet. Record a batch run or wait for a live session day:
                 <div className="mono" style={{ marginTop: 8, color: 'var(--text)' }}>
                   python main.py --days 5 --seed 42 --record
                 </div>
               </div>
             )}
             <div className="run-list">
-              {replay.runs.map((r) => (
+              {archive.items.map((item) => (
                 <button
-                  key={r.run_id}
+                  key={`${item.kind}-${item.id}`}
                   type="button"
-                  className={`run-item ${replay.runId === r.run_id ? 'active' : ''}`}
-                  onClick={() => replay.setRunId(r.run_id)}
+                  className={`run-item ${archive.selectedId === item.id ? 'active' : ''}`}
+                  onClick={() => archive.setSelectedId(item.id)}
                 >
-                  <div className="run-id mono">{r.run_id}</div>
+                  <div className="run-id mono">{item.label}</div>
                   <div className="run-meta mono">
-                    <span>seed {r.seed ?? '—'}</span>
-                    <span>{r.days ?? '—'}d</span>
-                    <span>{r.event_count ?? 0} ev</span>
+                    <span>{item.kind === 'day' ? 'session' : 'batch'}</span>
+                    <span>{item.meta}</span>
                   </div>
                 </button>
               ))}
@@ -110,20 +154,30 @@ export default function App() {
           </div>
         )}
 
-        {isLive && (
+        {mode === 'live' && (
           <div className="sidebar-section">
             <h2>Session</h2>
             <div className="banner">
-              Demo mode keeps the book open 24/7 (
-              <span className="mono">ASE_SESSION=always_open</span>
-              ). Set <span className="mono">nyse</span> for the America/New_York calendar.
+              {session.sessionMode === 'always_open'
+                ? 'Demo calendar: always_open (24/7 continuous).'
+                : 'NYSE calendar: 9:30–4:00 ET on trading days.'}{' '}
+              Switch with <span className="mono">ASE_SESSION</span>.
             </div>
+            {afterHours && (
+              <div style={{ marginTop: 10 }}>
+                <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>
+                  Last close · {symbol || '—'}
+                </div>
+                <DaySummaryCard summary={summary} symbol={symbol} />
+              </div>
+            )}
           </div>
         )}
 
         <div className="sidebar-foot">
+          {session.label}
+          <br />
           Public observation only — no company internals or true FV.
-          API on <span className="mono">:8000</span>, UI on <span className="mono">:5173</span>.
         </div>
       </aside>
 
@@ -142,27 +196,39 @@ export default function App() {
                 </button>
               ))}
             </div>
-            <div className="status-row" style={{ marginTop: 10 }}>
-              <span className={`pill ${halted ? 'pill-halt' : 'pill-open'}`}>
+            <div className="status-row" style={{ marginTop: 8 }}>
+              <span
+                className={`pill ${
+                  halted ? 'pill-halt' : afterHours ? 'pill-closed' : 'pill-open'
+                }`}
+              >
                 {halted
                   ? 'HALTED'
-                  : phase === 'continuous'
-                    ? isLive
-                      ? 'LIVE OPEN'
-                      : 'MARKET OPEN'
-                    : String(phase).replaceAll('_', ' ').toUpperCase()}
+                  : afterHours
+                    ? 'CLOSED · REPLAY'
+                    : phase === 'continuous'
+                      ? isLiveOpen
+                        ? 'LIVE OPEN'
+                        : 'MARKET OPEN'
+                      : String(phase || '—').replaceAll('_', ' ').toUpperCase()}
               </span>
               {stress > 1.05 && (
                 <span className="pill pill-warn">LIQUIDITY STRESS {stress.toFixed(2)}x</span>
               )}
-              {isLive && live.status && (
+              {isLiveOpen && (
                 <span className="pill mono">
-                  seed {live.status.seed} · seq {tick} · trades {live.status.trade_count ?? 0}
+                  seq {tick} · {session.sessionMode}
                 </span>
               )}
-              {!isLive && replay.meta && (
+              {afterHours && closedDayId && (
                 <span className="pill mono">
-                  seed {replay.meta.seed} · {replay.meta.days}d · {tickToLabel(tick)}
+                  {closedDayId} · {tickToLabel(tick)}
+                </span>
+              )}
+              {isArchive && archive.selectedId && (
+                <span className="pill mono">
+                  {archive.isDay ? 'session' : 'batch'} · {archive.selectedId} ·{' '}
+                  {tickToLabel(tick)}
                 </span>
               )}
               {busy && <span className="pill muted">syncing</span>}
@@ -177,9 +243,14 @@ export default function App() {
           </div>
         </header>
 
-        {(error || (!isLive && !replay.runId && !replay.loadingRuns)) && (
-          <div className={`banner ${error ? 'error' : ''}`}>
-            {error || 'Select a recorded run to begin.'}
+        {error && <div className="banner error">{error}</div>}
+        {isArchive && !archive.selectedId && !archive.loading && !error && (
+          <div className="banner">Select an archive to begin.</div>
+        )}
+        {afterHours && !closedDayId && !error && (
+          <div className="banner">
+            No completed live session yet. When the market is closed after a trading day, the last
+            session replays here automatically.
           </div>
         )}
 
@@ -188,7 +259,7 @@ export default function App() {
             <div className="panel-header">
               <span>{symbol || '—'} · Mid</span>
               <span className="mono">
-                {book?.time_label || (isLive ? 'live' : tickToLabel(tick))}
+                {book?.time_label || (isLiveOpen ? 'live' : tickToLabel(tick))}
               </span>
             </div>
             <div className="panel-body" style={{ padding: 0 }}>
@@ -234,30 +305,34 @@ export default function App() {
             </div>
             <div className="panel">
               <div className="panel-header">
-                <span>Agent radar</span>
-                <span>by fill count</span>
+                <span>{afterHours ? 'Day summary / agents' : 'Agent radar'}</span>
+                <span>strategy level</span>
               </div>
               <div className="panel-body">
-                <AgentRadar strategies={strategies} />
+                {afterHours ? (
+                  <DaySummaryCard summary={summary} symbol={symbol} />
+                ) : (
+                  <AgentRadar strategies={strategies} />
+                )}
               </div>
             </div>
           </div>
         </section>
 
-        {!isLive && (
+        {showScrubber && scrub && (
           <Scrubber
             tick={tick}
-            minTick={replay.minTick}
-            maxTick={replay.maxTick}
-            playing={replay.playing}
-            speed={replay.speed}
-            speeds={replay.speeds}
+            minTick={scrub.minTick}
+            maxTick={scrub.maxTick}
+            playing={scrub.playing}
+            speed={scrub.speed}
+            speeds={scrub.speeds}
             onSeek={(t) => {
-              replay.setPlaying(false)
-              replay.seekTo(t)
+              scrub.setPlaying(false)
+              scrub.seekTo(t)
             }}
-            onTogglePlay={() => replay.setPlaying((p) => !p)}
-            onSpeed={replay.setSpeed}
+            onTogglePlay={() => scrub.setPlaying((p) => !p)}
+            onSpeed={scrub.setSpeed}
             busy={busy}
           />
         )}

@@ -1,20 +1,22 @@
 :root {
-  --bg: #0b0f14;
-  --sidebar: #0e141c;
-  --surface: #121922;
-  --elevated: #1a2531;
-  --border: #263442;
-  --text: #e6edf3;
-  --muted: #8493a5;
-  --bull: #22c55e;
-  --bear: #ef5350;
-  --accent: #3b82f6;
-  --accent-strong: #2563eb;
-  --warn: #f59e0b;
-  --chart: #3b82f6;
-  --chart-secondary: #a78bfa;
-  --radius: 8px;
-  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  /* TradingView / Kalshi-inspired flat terminal palette — no decorative gradients */
+  --bg: #0f1318;
+  --sidebar: #12171e;
+  --surface: #161b22;
+  --elevated: #1a212b;
+  --hover: #1f2833;
+  --border: #2a3340;
+  --border-strong: #3a4556;
+  --text: #dce3eb;
+  --muted: #8b96a5;
+  --bull: #0ecb81;
+  --bear: #f6465d;
+  --accent: #2962ff;
+  --accent-strong: #1e53e5;
+  --warn: #f0b90b;
+  --chart: #2962ff;
+  --radius: 4px;
+  --font-sans: "IBM Plex Sans", "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 
@@ -82,11 +84,11 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   background: var(--elevated);
   border-bottom: 1px solid var(--border);
   font-size: 11px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
   font-weight: 600;
@@ -102,14 +104,14 @@ button {
   border: 1px solid var(--border);
   background: var(--elevated);
   color: var(--text);
-  border-radius: 6px;
-  padding: 7px 12px;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
 
 .btn:hover {
-  border-color: #3a4d63;
-  background: #1f2d3c;
+  border-color: var(--border-strong);
+  background: var(--hover);
 }
 
 .btn:disabled {
@@ -119,12 +121,13 @@ button {
 
 .btn-primary {
   background: var(--accent-strong);
-  border-color: #1d4ed8;
+  border-color: var(--accent-strong);
   color: #fff;
 }
 
 .btn-primary:hover {
-  background: #1d4ed8;
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .btn-ghost {
@@ -132,8 +135,8 @@ button {
 }
 
 .btn-icon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -144,8 +147,8 @@ button {
 .input {
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 7px 10px;
+  border-radius: var(--radius);
+  padding: 6px 10px;
   outline: none;
 }
 
@@ -158,8 +161,8 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 999px;
-  padding: 3px 9px;
+  border-radius: var(--radius);
+  padding: 2px 8px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -169,20 +172,20 @@ button {
 
 .pill-open {
   color: var(--bull);
-  border-color: rgba(34, 197, 94, 0.35);
-  background: rgba(34, 197, 94, 0.08);
+  border-color: #1a5c42;
+  background: #13271e;
 }
 
 .pill-halt {
   color: var(--bear);
-  border-color: rgba(239, 83, 80, 0.4);
-  background: rgba(239, 83, 80, 0.1);
+  border-color: #6b2a34;
+  background: #2a1519;
 }
 
 .pill-warn {
   color: var(--warn);
-  border-color: rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.08);
+  border-color: #6b5a1a;
+  background: #2a2412;
 }
 
 ::-webkit-scrollbar {
@@ -192,7 +195,7 @@ button {
 
 ::-webkit-scrollbar-thumb {
   background: #2c3b4d;
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-track {

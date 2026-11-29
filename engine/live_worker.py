@@ -49,7 +49,8 @@ class LiveWorker:
         if self.seed is None:
             import random
 
-            entropy = random.SystemRandom().getrandbits(64)
+            # NumPy MT19937 legacy seeding is uint32-only
+            entropy = random.SystemRandom().getrandbits(32)
             seed_everything(entropy)
             # Intentionally discard entropy reference — not stored on recorder
         else:
@@ -131,9 +132,19 @@ WORKER = LiveWorker()
 def main(argv=None):
     import argparse
     import sys
+    from pathlib import Path
+
+    from api.logging_setup import configure_logging
+    from api.settings import env_bool, runs_dir
+
+    configure_logging("ase-worker")
 
     parser = argparse.ArgumentParser(description="ASE live market worker")
-    parser.add_argument("--session", choices=("nyse", "always_open"), default="nyse")
+    parser.add_argument(
+        "--session",
+        choices=("nyse", "always_open"),
+        default=os.environ.get("ASE_SESSION", "nyse"),
+    )
     parser.add_argument("--time-scale", type=float, default=1.0)
     parser.add_argument("--step-ms", type=float, default=200)
     parser.add_argument(
@@ -145,17 +156,25 @@ def main(argv=None):
     parser.add_argument("--production", action="store_true")
     args = parser.parse_args(argv)
 
+    production = args.production or env_bool("ASE_PRODUCTION", False)
+    if production and abs(args.time_scale - 1.0) > 1e-9:
+        raise SystemExit("ASE_TIME_SCALE must be 1.0 when ASE_PRODUCTION=1")
+
+    root = runs_dir()
+    Path(root).mkdir(parents=True, exist_ok=True)
+
     worker = LiveWorker(
         session_mode=args.session,
         time_scale=args.time_scale,
         step_ms=args.step_ms,
         seed=args.seed,
-        production=args.production,
+        production=production,
+        runs_dir=root,
     )
     worker.start()
     print(
         f"Live worker up session={args.session} scale={args.time_scale} "
-        f"live_dir={live_root()}",
+        f"live_dir={live_root(root)} runs_dir={root}",
         flush=True,
     )
 

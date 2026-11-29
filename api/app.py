@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
@@ -18,18 +20,29 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from api.logging_setup import configure_logging
+from api.settings import (
+    cors_origins,
+    env_bool,
+    max_websocket_connections,
+    runs_dir,
+    should_start_embedded_worker,
+)
 from api.tail import TAILER
 from engine.hub import HUB
 from engine.live_worker import WORKER
 from simulation.day_store import (
     current_day_meta,
     day_events_path,
+    day_summary_event,
     list_days,
     load_day,
     series_day,
     snapshot_day,
     strategies_day,
 )
+from simulation.calendar import next_open, phase_from_calendar
+from simulation.clock import RealClock
 from simulation.live_recorder import live_root
 from simulation.recorder import DEFAULT_RUNS_DIR
 from simulation.run_store import (
@@ -40,19 +53,18 @@ from simulation.run_store import (
     snapshot_at,
     strategy_stats,
 )
+from simulation.session import SessionPhase
 
-# Local UI origins only — keep API reachable for Vite without wide-open credentials.
-ALLOWED_ORIGINS = [
-    "http://127.0.0.1:5173",
-    "http://localhost:5173",
-    "http://127.0.0.1:4173",
-    "http://localhost:4173",
-    "http://127.0.0.1:3000",
-    "http://localhost:3000",
-]
+log = logging.getLogger("ase-api")
 
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 RUNS_DIR = Path(DEFAULT_RUNS_DIR)
+ALLOWED_ORIGINS = cors_origins()
+
+_ws_lock = threading.Lock()
+_ws_clients = 0
+_tail_poll_stop = threading.Event()
+_tail_poll_thread: Optional[threading.Thread] = None
 
 
 def _attach_tailer():
@@ -66,16 +78,66 @@ def _attach_tailer():
         TAILER.start()
 
 
+def _start_tail_poller():
+    """Re-attach to current.json periodically (worker may rotate the trading day)."""
+    global _tail_poll_thread
+    _tail_poll_stop.clear()
+
+    def _loop():
+        while not _tail_poll_stop.wait(15.0):
+            try:
+                _attach_tailer()
+            except Exception as exc:  # noqa: BLE001
+                log.warning("tail attach failed: %s", exc)
+
+    _tail_poll_thread = threading.Thread(
+        target=_loop, name="ase-tail-poll", daemon=True
+    )
+    _tail_poll_thread.start()
+
+
+def _stop_tail_poller():
+    _tail_poll_stop.set()
+    if _tail_poll_thread is not None:
+        _tail_poll_thread.join(timeout=2.0)
+
+
+def _acquire_ws() -> bool:
+    global _ws_clients
+    limit = max_websocket_connections()
+    with _ws_lock:
+        if _ws_clients >= limit:
+            return False
+        _ws_clients += 1
+        return True
+
+
+def _release_ws():
+    global _ws_clients
+    with _ws_lock:
+        _ws_clients = max(0, _ws_clients - 1)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # ASE_LIVE=0 → replay-only (tests). ASE_LIVE=1 → file-writing worker + tailer.
-    # ASE_LIVE_HUB=1 → also start legacy in-process hub (optional).
-    # ASE_SESSION=nyse|always_open (switch kept).
-    if os.environ.get("ASE_LIVE", "1") != "0":
+    global RUNS_DIR
+    configure_logging("ase-api")
+    RUNS_DIR = runs_dir()
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+
+    log.info(
+        "api start runs_dir=%s production=%s cors=%s max_ws=%s embedded_worker=%s",
+        RUNS_DIR,
+        env_bool("ASE_PRODUCTION", False),
+        ALLOWED_ORIGINS,
+        max_websocket_connections(),
+        should_start_embedded_worker(),
+    )
+
+    if should_start_embedded_worker():
         session = os.environ.get("ASE_SESSION", "nyse")
         scale = float(os.environ.get("ASE_TIME_SCALE", "1"))
-        production = os.environ.get("ASE_PRODUCTION", "0") == "1"
-        # Live is unseeded unless ASE_SEED is explicitly set for local/dev.
+        production = env_bool("ASE_PRODUCTION", False)
         seed_env = os.environ.get("ASE_SEED")
         seed = int(seed_env) if seed_env not in (None, "") else None
         WORKER.session_mode = session
@@ -84,20 +146,25 @@ async def lifespan(app: FastAPI):
         WORKER.seed = seed
         WORKER.runs_dir = RUNS_DIR
         WORKER.start()
-        _attach_tailer()
-        if os.environ.get("ASE_LIVE_HUB", "0") == "1":
+        if env_bool("ASE_LIVE_HUB", False):
             hub_seed = seed if seed is not None else 42
             HUB.bootstrap(seed=hub_seed, session_mode=session)
             HUB.start()
+
+    # Always tail the day log (worker may be a sibling container)
+    _attach_tailer()
+    _start_tail_poller()
     yield
+    _stop_tail_poller()
     WORKER.stop()
     TAILER.stop()
     HUB.stop()
+    log.info("api stop")
 
 
 app = FastAPI(
     title="Artificial Stock Exchange",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -118,12 +185,90 @@ def _safe_run_id(run_id: str) -> str:
 @app.get("/health")
 def health():
     day = current_day_meta(runs_dir=RUNS_DIR)
+    with _ws_lock:
+        ws_clients = _ws_clients
     return {
         "ok": True,
         "service": "ase",
+        "version": "0.5.0",
         "live_worker": WORKER.status(),
         "current_day": day.get("run_id") if day else None,
         "hub": HUB.status() if HUB.engine is not None else {"ok": False},
+        "ws_clients": ws_clients,
+        "ws_limit": max_websocket_connections(),
+        "runs_dir_configured": True,
+        "production": env_bool("ASE_PRODUCTION", False),
+    }
+
+
+@app.get("/session")
+def get_session():
+    """Public session clock for the desk UI (works when the market is closed)."""
+    session_mode = os.environ.get("ASE_SESSION", "nyse")
+    worker = WORKER.status()
+    if worker.get("ok") and worker.get("session_mode"):
+        session_mode = worker["session_mode"]
+
+    now = RealClock().now()
+    nxt = None
+
+    if session_mode == "always_open":
+        phase_value = SessionPhase.CONTINUOUS.value
+        is_open = True
+    else:
+        if worker.get("ok") and worker.get("phase"):
+            phase_value = worker["phase"]
+        else:
+            phase_value = phase_from_calendar(now).value
+        is_open = phase_value in (
+            SessionPhase.OPENING_AUCTION.value,
+            SessionPhase.CONTINUOUS.value,
+            SessionPhase.CLOSING.value,
+        )
+        if not is_open:
+            nxt = worker.get("next_open")
+            if not nxt:
+                try:
+                    nxt = next_open(now).isoformat()
+                except RuntimeError:
+                    nxt = None
+
+    days = list_days(runs_dir=RUNS_DIR)
+    # Prefer a finished session (has day_summary); else the latest day with ticks.
+    latest = None
+    latest_summary = None
+    for day in reversed(days):
+        try:
+            latest_summary = day_summary_event(day["run_id"], runs_dir=RUNS_DIR)
+            latest_summary["seed"] = None
+            latest_summary["available"] = True
+            latest = day
+            break
+        except FileNotFoundError:
+            continue
+    if latest is None:
+        for day in reversed(days):
+            if (day.get("max_tick") or 0) > 0:
+                latest = day
+                break
+        if latest is None and days:
+            latest = days[-1]
+
+    return {
+        "ok": True,
+        "simulation": True,
+        "label": "Simulated exchange — not a real market",
+        "seed": None,
+        "session_mode": session_mode,
+        "phase": phase_value,
+        "is_open": is_open,
+        "now": now.isoformat(),
+        "next_open": nxt,
+        "worker": worker,
+        "latest_day": (
+            {k: v for k, v in latest.items() if k != "path"} if latest else None
+        ),
+        "latest_summary": latest_summary,
     }
 
 
@@ -188,6 +333,37 @@ def get_day_series(
     return series_day(trading_date, symbol, runs_dir=RUNS_DIR, to_tick=t)
 
 
+@app.get("/days/{trading_date}/summary")
+def get_day_summary(trading_date: str):
+    """Public daily summary (OHLC, strategy P&L, Sharpe). No agent names; seed null.
+
+    Incomplete / in-progress days return ``available: false`` (HTTP 200) instead of 404
+    so the desk and archive UIs can load without treating a missing close as an error.
+    """
+    trading_date = _safe_run_id(trading_date)
+    try:
+        load_day(trading_date, runs_dir=RUNS_DIR)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    try:
+        summary = day_summary_event(trading_date, runs_dir=RUNS_DIR)
+    except FileNotFoundError:
+        return {
+            "available": False,
+            "trading_date": trading_date,
+            "seed": None,
+            "strategies": [],
+            "symbols": {},
+        }
+    summary["seed"] = None
+    summary["available"] = True
+    blob = json.dumps(summary)
+    for banned in ("fundamental_value", "fundamental_price", "magnitude"):
+        if banned in blob:
+            raise HTTPException(status_code=500, detail=f"observation leak: {banned}")
+    return summary
+
+
 @app.get("/live")
 def live_status():
     day = current_day_meta(runs_dir=RUNS_DIR)
@@ -204,7 +380,6 @@ def live_status():
         "seed": None,
         "worker": worker,
         "day": {k: v for k, v in (day or {}).items() if k != "path"},
-        "live_dir": str(live_root(RUNS_DIR)),
     }
 
 
@@ -217,6 +392,13 @@ def live_snapshot(tape_limit: int = Query(50, ge=1, le=200)):
             day["run_id"], tick, runs_dir=RUNS_DIR, tape_limit=tape_limit
         )
         snap["seed"] = None
+        # Attach public strategy aggregates (Agent Radar). snapshot_day alone omits them.
+        try:
+            snap["strategies"] = strategies_day(
+                day["run_id"], runs_dir=RUNS_DIR, to_tick=tick
+            ).get("strategies") or []
+        except FileNotFoundError:
+            snap["strategies"] = []
         _assert_observation_contract(snap)
         return snap
     if HUB.engine is not None:
@@ -270,6 +452,10 @@ def _assert_observation_contract(snap: dict):
 
 @app.websocket("/live/stream")
 async def live_stream(websocket: WebSocket):
+    if not _acquire_ws():
+        await websocket.close(code=1013, reason="too many websocket connections")
+        log.warning("ws rejected live/stream limit=%s", max_websocket_connections())
+        return
     await websocket.accept()
     day = current_day_meta(runs_dir=RUNS_DIR)
     _attach_tailer()
@@ -285,57 +471,59 @@ async def live_stream(websocket: WebSocket):
         }
     )
 
-    if day is None and HUB.engine is not None:
-        # Legacy hub fan-out
-        q = HUB.subscribe()
+    try:
+        if day is None and HUB.engine is not None:
+            q = HUB.subscribe()
+            try:
+                while True:
+                    import queue as queue_mod
+
+                    def _pull():
+                        try:
+                            return q.get(timeout=1.0)
+                        except queue_mod.Empty:
+                            return None
+
+                    msg = await asyncio.to_thread(_pull)
+                    if msg is None:
+                        await websocket.send_json({"type": "ping"})
+                        continue
+                    await websocket.send_json(msg)
+            except WebSocketDisconnect:
+                return
+            finally:
+                HUB.unsubscribe(q)
+            return
+
+        q = TAILER.subscribe()
+
+        def _pull():
+            import queue as queue_mod
+
+            try:
+                return q.get(timeout=1.0)
+            except queue_mod.Empty:
+                return None
+
         try:
             while True:
-                import queue as queue_mod
-
-                def _pull():
-                    try:
-                        return q.get(timeout=1.0)
-                    except queue_mod.Empty:
-                        return None
-
                 msg = await asyncio.to_thread(_pull)
                 if msg is None:
-                    await websocket.send_json({"type": "ping"})
+                    try:
+                        await websocket.send_json({"type": "ping"})
+                    except WebSocketDisconnect:
+                        return
                     continue
-                await websocket.send_json(msg)
+                try:
+                    await websocket.send_json(msg)
+                except WebSocketDisconnect:
+                    return
         except WebSocketDisconnect:
             return
         finally:
-            HUB.unsubscribe(q)
-        return
-
-    q = TAILER.subscribe()
-
-    def _pull():
-        import queue as queue_mod
-
-        try:
-            return q.get(timeout=1.0)
-        except queue_mod.Empty:
-            return None
-
-    try:
-        while True:
-            msg = await asyncio.to_thread(_pull)
-            if msg is None:
-                try:
-                    await websocket.send_json({"type": "ping"})
-                except WebSocketDisconnect:
-                    return
-                continue
-            try:
-                await websocket.send_json(msg)
-            except WebSocketDisconnect:
-                return
-    except WebSocketDisconnect:
-        return
+            TAILER.unsubscribe(q)
     finally:
-        TAILER.unsubscribe(q)
+        _release_ws()
 
 
 @app.get("/runs")
@@ -410,10 +598,14 @@ def get_strategies(
 
 @app.websocket("/runs/{run_id}/play")
 async def play_run(websocket: WebSocket, run_id: str):
+    if not _acquire_ws():
+        await websocket.close(code=1013, reason="too many websocket connections")
+        return
     await websocket.accept()
     if not RUN_ID_RE.match(run_id):
         await websocket.send_json({"type": "error", "detail": "invalid run id"})
         await websocket.close()
+        _release_ws()
         return
 
     try:
@@ -421,6 +613,7 @@ async def play_run(websocket: WebSocket, run_id: str):
     except FileNotFoundError:
         await websocket.send_json({"type": "error", "detail": f"run not found: {run_id}"})
         await websocket.close()
+        _release_ws()
         return
 
     await websocket.send_json(
@@ -488,6 +681,8 @@ async def play_run(websocket: WebSocket, run_id: str):
             await websocket.send_json({"type": "event", "event": event})
     except WebSocketDisconnect:
         return
+    finally:
+        _release_ws()
 
 
 def create_app(runs_dir: Optional[Path] = None):

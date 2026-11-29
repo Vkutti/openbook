@@ -1,0 +1,17 @@
+.venv
+.git
+.pytest_cache
+__pycache__
+*.pyc
+.DS_Store
+.vscode
+runs
+frontend/node_modules
+frontend/dist
+**/*.pkl
+**/checkpoints
+.env
+.env.*
+!.env.example
+agent-transcripts
+.cursor
