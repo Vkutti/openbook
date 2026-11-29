@@ -1,6 +1,6 @@
 # OpenBook
 
-Python limit-order-book market with heterogeneous agents, multi-name listings, and a NYSE-style trading-minute clock.
+A simulated exchange where autonomous trading agents and users interact through a centralized limit order book.
 
 ## Run
 
