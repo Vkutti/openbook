@@ -1,4 +1,4 @@
-# Artificial Stock Exchange with Trading Agents
+# OpenBook
 
 Python limit-order-book market with heterogeneous agents, multi-name listings, and a NYSE-style trading-minute clock.
 
