@@ -97,9 +97,13 @@ export function useLive(enabled) {
 
     const ws = new WebSocket(liveSocketUrl())
     wsRef.current = ws
-    ws.onopen = () => setConnected(true)
+    ws.onopen = () => {
+      setConnected(true)
+      setError(null)
+    }
     ws.onclose = () => setConnected(false)
-    ws.onerror = () => setError('Live stream connection error')
+    // Don't sticky-fail the desk on WS hiccups — HTTP polling keeps books fresh.
+    ws.onerror = () => setConnected(false)
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data)

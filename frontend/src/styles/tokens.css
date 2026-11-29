@@ -1,0 +1,91 @@
+/* OpenBook — Midnight Exchange design tokens */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --ob-bg: #0b0f14;
+  --ob-sidebar: #0e141c;
+  --ob-surface: #121922;
+  --ob-elevated: #1a2531;
+  --ob-hover: #1f2a38;
+  --ob-border: #263442;
+  --ob-border-strong: #334155;
+  --ob-text: #e6edf3;
+  --ob-muted: #8493a5;
+  --ob-faint: #5b6b7c;
+
+  --ob-bull: #22c55e;
+  --ob-bull-soft: rgba(34, 197, 94, 0.12);
+  --ob-bear: #ef5350;
+  --ob-bear-soft: rgba(239, 83, 80, 0.12);
+  --ob-accent: #3b82f6;
+  --ob-accent-strong: #2563eb;
+  --ob-accent-soft: rgba(59, 130, 246, 0.14);
+  --ob-warn: #f59e0b;
+  --ob-warn-soft: rgba(245, 158, 11, 0.12);
+  --ob-chart: #3b82f6;
+  --ob-chart-secondary: #a78bfa;
+
+  --ob-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.28);
+  --ob-focus: 0 0 0 2px var(--ob-bg), 0 0 0 4px var(--ob-accent);
+
+  --ob-chart-bg: #121922;
+  --ob-chart-grid: #1a2531;
+  --ob-chart-text: #8493a5;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --ob-bg: #f5f7fa;
+  --ob-sidebar: #ffffff;
+  --ob-surface: #ffffff;
+  --ob-elevated: #f1f5f9;
+  --ob-hover: #e8eef5;
+  --ob-border: #e2e8f0;
+  --ob-border-strong: #cbd5e1;
+  --ob-text: #17212b;
+  --ob-muted: #64748b;
+  --ob-faint: #94a3b8;
+
+  --ob-bull: #16a34a;
+  --ob-bull-soft: rgba(22, 163, 74, 0.1);
+  --ob-bear: #dc4545;
+  --ob-bear-soft: rgba(220, 69, 69, 0.1);
+  --ob-accent: #2563eb;
+  --ob-accent-strong: #2563eb;
+  --ob-accent-soft: rgba(37, 99, 235, 0.1);
+  --ob-warn: #d97706;
+  --ob-warn-soft: rgba(217, 119, 6, 0.1);
+  --ob-chart: #2563eb;
+  --ob-chart-secondary: #8b5cf6;
+
+  --ob-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px rgba(15, 23, 42, 0.06);
+  --ob-focus: 0 0 0 2px #fff, 0 0 0 4px var(--ob-accent);
+
+  --ob-chart-bg: #ffffff;
+  --ob-chart-grid: #eef2f7;
+  --ob-chart-text: #64748b;
+}
+
+:root {
+  --ob-radius-sm: 6px;
+  --ob-radius: 8px;
+  --ob-radius-lg: 10px;
+  --ob-sidebar-w: 232px;
+  --ob-sidebar-collapsed: 68px;
+  --ob-topnav-h: 52px;
+
+  --ob-font-sans: 'Inter', system-ui, sans-serif;
+  --ob-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --ob-space-1: 4px;
+  --ob-space-2: 8px;
+  --ob-space-3: 12px;
+  --ob-space-4: 16px;
+  --ob-space-5: 20px;
+  --ob-space-6: 24px;
+
+  --ob-transition: 140ms ease;
+}

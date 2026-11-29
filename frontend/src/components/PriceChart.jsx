@@ -7,6 +7,12 @@ import {
   createSeriesMarkers,
 } from 'lightweight-charts'
 import { tickToLabel } from '../lib/format'
+import { useTheme } from '../theme/ThemeProvider'
+
+function cssVar(name, fallback) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return v || fallback
+}
 
 function nearestTime(times, target) {
   if (!times.length) return null
@@ -27,45 +33,54 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
   const chartRef = useRef(null)
   const lineRef = useRef(null)
   const markersRef = useRef(null)
+  const { resolved } = useTheme()
 
   useEffect(() => {
     if (!containerRef.current) return undefined
     const chart = createChart(containerRef.current, {
       layout: {
-        background: { type: ColorType.Solid, color: '#161b22' },
-        textColor: '#8b96a5',
-        fontFamily: 'IBM Plex Mono, monospace',
+        background: { type: ColorType.Solid, color: 'transparent' },
+        textColor: cssVar('--ob-chart-text', '#8493A5'),
+        fontFamily: 'JetBrains Mono, monospace',
         fontSize: 11,
+        attributionLogo: false,
       },
       localization: {
         timeFormatter: (t) => tickToLabel(t),
         priceFormatter: (p) => p.toFixed(2),
       },
       grid: {
-        vertLines: { color: '#1a212b' },
-        horzLines: { color: '#1a212b' },
+        vertLines: { color: cssVar('--ob-chart-grid', '#1A2531') },
+        horzLines: { color: cssVar('--ob-chart-grid', '#1A2531') },
       },
       rightPriceScale: {
-        borderColor: '#2a3340',
+        borderColor: cssVar('--ob-border', '#263442'),
         scaleMargins: { top: 0.12, bottom: 0.12 },
       },
       timeScale: {
-        borderColor: '#2a3340',
+        borderColor: cssVar('--ob-border', '#263442'),
         timeVisible: true,
         secondsVisible: false,
         tickMarkFormatter: (t) => tickToLabel(t),
       },
       crosshair: {
         mode: CrosshairMode.Magnet,
-        vertLine: { color: '#2962ff', labelBackgroundColor: '#1a212b' },
-        horzLine: { color: '#2962ff', labelBackgroundColor: '#1a212b' },
+        vertLine: {
+          color: cssVar('--ob-chart', '#3B82F6'),
+          labelBackgroundColor: cssVar('--ob-elevated', '#1A2531'),
+        },
+        horzLine: {
+          color: cssVar('--ob-chart', '#3B82F6'),
+          labelBackgroundColor: cssVar('--ob-elevated', '#1A2531'),
+        },
       },
-      width: containerRef.current.clientWidth,
-      height: containerRef.current.clientHeight || 360,
+      autoSize: true,
+      width: containerRef.current.clientWidth || undefined,
+      height: Math.max(containerRef.current.clientHeight || 0, 200) || 280,
     })
 
     const line = chart.addSeries(LineSeries, {
-      color: '#2962ff',
+      color: cssVar('--ob-chart', '#3B82F6'),
       lineWidth: 2,
       priceLineVisible: false,
       lastValueVisible: true,
@@ -97,7 +112,7 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
       lineRef.current = null
       markersRef.current = null
     }
-  }, [])
+  }, [resolved])
 
   useEffect(() => {
     if (!lineRef.current || !series?.points?.length) return
@@ -127,7 +142,7 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
       marks.push({
         time,
         position: a.phase === 'open' ? 'belowBar' : 'aboveBar',
-        color: a.phase === 'open' ? '#22C55E' : '#A78BFA',
+        color: a.phase === 'open' ? cssVar('--ob-bull', '#22C55E') : cssVar('--ob-chart-secondary', '#A78BFA'),
         shape: a.phase === 'open' ? 'arrowUp' : 'arrowDown',
         text: a.phase === 'open' ? 'O' : 'C',
       })
@@ -138,7 +153,7 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
       marks.push({
         time,
         position: 'inBar',
-        color: '#EF5350',
+        color: cssVar('--ob-bear', '#EF5350'),
         shape: 'circle',
         text: 'H',
       })
@@ -146,12 +161,10 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
     marks.sort((a, b) => a.time - b.time)
     markersRef.current?.setMarkers(marks)
     chartRef.current?.timeScale().fitContent()
-  }, [series, auctions, halts])
+  }, [series, auctions, halts, resolved])
 
   useEffect(() => {
     if (!chartRef.current || tick == null) return
-    chartRef.current.timeScale().scrollToPosition(0, false)
-    // Set vertical crosshair-ish guide via setVisibleRange around tick when possible
     const pts = series?.points || []
     if (!pts.length) return
     const span = Math.max(60, Math.floor(pts.length * 0.15))
@@ -164,7 +177,7 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
       try {
         chartRef.current.timeScale().setVisibleRange({ from, to })
       } catch {
-        /* ignore invalid ranges during load */
+        /* ignore */
       }
     }
   }, [tick, series])

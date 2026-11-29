@@ -47,6 +47,10 @@ async function request(path, options = {}) {
   return res.json()
 }
 
+export function getHealth() {
+  return request('/health')
+}
+
 export function listRuns() {
   return request('/runs')
 }

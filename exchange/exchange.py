@@ -5,8 +5,6 @@ from exchange.ticks import DEFAULT_TICK_SIZE, round_to_tick
 
 
 class Exchange:
-    """Multi-symbol exchange. Each listed symbol has its own order book."""
-
     def __init__(self, fee_rate=0.0, default_symbol=None, tick_size=DEFAULT_TICK_SIZE):
         self.books = {}
         self.next_order_id = 1
