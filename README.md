@@ -112,11 +112,3 @@ experiments/   multi-seed stylized facts
 main.py        Batch research CLI (`--days`, `--seed`, `--record`)
 tests/
 ```
-
-## Roadmap
-
-**Done:** realism core, multi-name listings, open/close cross, depth, sector/liquidity events, expanded strategies, rolling breakers, observation contract, seed/CLI, stylized-fact harness, run recorder + FastAPI replay (**Slice 2**), exchange UI (**Slice 3**), live NYSE-hours engine + desk (**Phases 1–7**), Docker API+worker deploy skeleton (**Phase 8** — see `docs/DEPLOY.md`).
-
-**Next:** Phase 9 validation / README polish; public host when credentials are ready.
-
-**Later:** paper trading, shorts, ex-div, earnings calendar, maker–taker, options.
