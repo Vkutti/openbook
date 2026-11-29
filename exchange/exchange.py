@@ -82,7 +82,7 @@ class Exchange:
     def get_spread(self, symbol=None):
         return self.get_book(symbol).get_spread()
 
-    def submit_order(self, order: Order, current_tick, symbol=None):
+    def submit_order(self, order: Order, current_tick, symbol=None, allow_match=True):
         self.validate_order(order)
         self.snap_limit_price(order)
         symbol = self._resolve_symbol(symbol, order)
@@ -93,7 +93,9 @@ class Exchange:
         self.next_order_id += 1
 
         book = self.books[symbol]
-        trades, cancelled = book.submit_order(order, current_tick)
+        trades, cancelled = book.submit_order(
+            order, current_tick, allow_match=allow_match
+        )
         self.trade_history.extend(trades)
         return trades, cancelled
 

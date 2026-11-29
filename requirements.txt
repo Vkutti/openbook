@@ -1,6 +1,7 @@
 numpy
 matplotlib
 pandas
+pandas_market_calendars
 mplfinance
 pytest
 fastapi

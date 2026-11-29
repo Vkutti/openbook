@@ -398,19 +398,22 @@ class OrderBook:
             order.status = OrderStatus.FILLED
         elif order.remaining_quantity < order.quantity:
             order.status = OrderStatus.PARTIALLY_FILLED
-        else:
-            order.status = OrderStatus.NEW
+        # else leave NEW — submit_order promotes to OPEN if the limit rests
 
         return trades, cancelled
 
-    def submit_order(self, order, current_tick):
+    def submit_order(self, order, current_tick, allow_match=True):
         trades = []
         cancelled = []
 
-        if self.check_match(order):
+        if allow_match and self.check_match(order):
             trades, cancelled = self.match_order(order, current_tick)
 
         if order.type == OrderType.MARKET:
+            if not allow_match:
+                order.status = OrderStatus.CANCELLED
+                cancelled.append(order)
+                return trades, cancelled
             if order.remaining_quantity > 0:
                 if order.remaining_quantity < order.quantity:
                     order.status = OrderStatus.PARTIALLY_FILLED
@@ -421,6 +424,9 @@ class OrderBook:
 
         if order.remaining_quantity > 0:
             self.add_order_to_book(order)
+            # Accepted resting interest is OPEN (not NEW)
+            if order.status == OrderStatus.NEW:
+                order.status = OrderStatus.OPEN
 
         return trades, cancelled
 

@@ -68,11 +68,31 @@ def test_unfilled_market_order_is_cancelled():
     assert exchange.order_book[Side.BUY] == {}
 
 
+def test_resting_limit_is_open_not_new():
+    exchange = Exchange()
+    order = _limit("b1", Side.BUY, 100, 10)
+    assert order.status == OrderStatus.NEW
+    exchange.submit_order(order, 0)
+    assert order.status == OrderStatus.OPEN
+    assert exchange.get_best_bid() == 100
+
+
+def test_partial_fill_resting_stays_partially_filled():
+    exchange = Exchange()
+    exchange.submit_order(_limit("s1", Side.SELL, 100, 4), 0)
+    buy = _limit("b1", Side.BUY, 100, 10)
+    exchange.submit_order(buy, 1)
+    assert buy.status == OrderStatus.PARTIALLY_FILLED
+    assert buy.remaining_quantity == 6
+    assert exchange.get_best_bid() == 100
+
+
 def test_self_trade_cancels_resting_order():
     exchange = Exchange()
 
     resting = _limit("t1", Side.SELL, 50, 10)
     exchange.submit_order(resting, 0)
+    assert resting.status == OrderStatus.OPEN
 
     aggressor = _limit("t1", Side.BUY, 50, 5)
     trades, cancelled = exchange.submit_order(aggressor, 1)
@@ -81,7 +101,7 @@ def test_self_trade_cancels_resting_order():
     assert resting in cancelled
     assert resting.status == OrderStatus.CANCELLED
     assert aggressor.remaining_quantity == 5
-    assert aggressor.status == OrderStatus.NEW
+    assert aggressor.status == OrderStatus.OPEN
     assert exchange.get_best_ask() is None
 
 

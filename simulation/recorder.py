@@ -1,5 +1,3 @@
-"""Sim-tick event recorder: JSONL under runs/<run_id>/."""
-
 from __future__ import annotations
 
 import json

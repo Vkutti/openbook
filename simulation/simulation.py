@@ -19,6 +19,7 @@ from company.liquidity_event import (
 from company.economy import Economy
 from simulation.clock import SimClock, MINUTES_PER_DAY
 from simulation.events import Event
+from simulation.session import SessionPhase
 
 import random
 import heapq
@@ -44,6 +45,11 @@ class Simulation:
         enable_circuit_breakers=True,
         seed=None,
         recorder=None,
+        live_mode=False,
+        trade_history_limit=10_000,
+        event_history_limit=2_000,
+        series_limit=MINUTES_PER_DAY * 2,
+        session_prints_limit=500,
     ):
         self.exchange = exchange
         self.exchange.fee_rate = fee_rate
@@ -51,6 +57,14 @@ class Simulation:
         self.traders = traders
         self.trader_map = {trader.trader_id: trader for trader in traders}
         self.recorder = recorder
+        # live_mode: bounded in-memory retention (batch/offline stays unbounded)
+        self.live_mode = bool(live_mode)
+        self.trade_history_limit = int(trade_history_limit)
+        self.event_history_limit = int(event_history_limit)
+        self.series_limit = int(series_limit)
+        self.session_prints_limit = int(session_prints_limit)
+        self._started = False
+        self._finished = False
 
         if companies is not None:
             self.companies = dict(companies)
@@ -169,12 +183,13 @@ class Simulation:
         return self.companies[symbol or self.primary_symbol]
 
     def _session_phase(self):
+        """Batch-sim phase mapped onto the live SessionPhase vocabulary."""
         sm = self.clock.session_minute
         if self.enable_session_prints and sm == 0:
-            return "open_print"
+            return SessionPhase.OPENING_AUCTION.value
         if self.enable_session_prints and sm == MINUTES_PER_DAY - 1:
-            return "close_print"
-        return "continuous"
+            return SessionPhase.CLOSING.value
+        return SessionPhase.CONTINUOUS.value
 
     def _is_halted(self, symbol):
         return self.current_tick < self.halted_until.get(symbol, -1)
@@ -363,7 +378,10 @@ class Simulation:
         symbol = getattr(trader, "symbol", self.primary_symbol)
         if self._is_halted(symbol):
             return
-        if self._session_phase() != "continuous" and decision.type == OrderType.MARKET:
+        if (
+            self._session_phase() != SessionPhase.CONTINUOUS.value
+            and decision.type == OrderType.MARKET
+        ):
             return
 
         book = self._book(symbol)
@@ -413,6 +431,48 @@ class Simulation:
                 f"{self.clock.label()}: {trader.name}: "
                 f"{decision.side.name} {decision.quantity} @ {decision.price} [{symbol}]"
             )
+
+    @staticmethod
+    def _trim_list(values, limit):
+        if limit is None or limit <= 0:
+            return
+        overflow = len(values) - limit
+        if overflow > 0:
+            del values[:overflow]
+
+    def _trim_live_buffers(self):
+        """Bound unbounded lists when running as a long-lived live process."""
+        if not self.live_mode:
+            return
+        self._trim_list(self.exchange.trade_history, self.trade_history_limit)
+        for book in self.exchange.books.values():
+            self._trim_list(book.trade_history, self.trade_history_limit)
+            self._trim_list(book.recent_prices, 1000)
+        self._trim_list(self.event_history, self.event_history_limit)
+        self._trim_list(self.session_prints, self.session_prints_limit)
+        for series in self.symbol_series.values():
+            for key in series:
+                self._trim_list(series[key], self.series_limit)
+        for attr in (
+            "bid_data",
+            "ask_data",
+            "mid_data",
+            "spread_data",
+            "fundamental_price_data",
+            "true_fundamental_data",
+            "volume_data",
+            "last_trade_price_data",
+            "revenue_data",
+            "earnings_data",
+            "book_value_data",
+            "company_cash_data",
+            "debt_data",
+            "fundamental_ticks",
+            "time_hours",
+            "time_days",
+            "time_labels",
+        ):
+            self._trim_list(getattr(self, attr), self.series_limit)
 
     def initialize_events(self):
         self.event_queue.clear()
@@ -723,19 +783,87 @@ class Simulation:
             self._refund_order(order)
 
         self._record_sample()
+        self._trim_live_buffers()
 
         if self.playback_delay_sec > 0:
             time.sleep(self.playback_delay_sec)
 
-    def run(self):
+    def start(self):
+        """Begin a run without resetting mid-session state on later advances.
+
+        Calling ``start()`` twice without ``reset()`` is a no-op after the first call.
+        """
+        if self._started:
+            return self
         self.initialize_events()
+        self._started = True
+        self._finished = False
+        return self
 
+    def extend_horizon(self, additional_days=1):
+        """Add trading days without clearing books, traders, or the event queue."""
+        additional_days = int(additional_days)
+        if additional_days <= 0:
+            return self
+        self.days += additional_days
+        self.total_minutes = SimClock.total_minutes(self.days)
+        self.ticks = self.total_minutes
+        return self
+
+    def set_horizon_days(self, days):
+        """Set absolute trading-day horizon (must be >= current day index + 1)."""
+        days = int(days)
+        if days < 1:
+            raise ValueError("days must be >= 1")
+        min_days = self.clock.day + 1
+        if self._started and days < min_days:
+            raise ValueError(
+                f"cannot shrink horizon below current day ({days} < {min_days})"
+            )
+        self.days = days
+        self.total_minutes = SimClock.total_minutes(self.days)
+        self.ticks = self.total_minutes
+        return self
+
+    def advance_to(self, tick):
+        """Process all queued events with ``event.tick <= tick`` (and within horizon).
+
+        Does not refund resting orders or finalize the recorder — call ``finish()``
+        when the batch run is complete. Safe to call repeatedly for day rollover.
+        """
+        if not self._started:
+            self.start()
+        if self._finished:
+            raise RuntimeError("simulation already finished; call reset() to reuse")
+
+        target = int(tick)
         while self.event_queue:
-            event = heapq.heappop(self.event_queue)
-            if event.tick > self.total_minutes:
+            nxt = self.event_queue[0].tick
+            if nxt > target:
                 break
+            if nxt > self.total_minutes:
+                break
+            event = heapq.heappop(self.event_queue)
             self.process_event(event)
+        return self
 
+    def advance_one_day(self):
+        """Advance through the next day boundary (``(day+1) * 390``), extending horizon if needed."""
+        if not self._started:
+            self.start()
+        day = self.current_tick // MINUTES_PER_DAY
+        day_end = (day + 1) * MINUTES_PER_DAY
+        if self.current_tick >= day_end:
+            day_end = (day + 2) * MINUTES_PER_DAY
+        if day_end > self.total_minutes:
+            need = (day_end + MINUTES_PER_DAY - 1) // MINUTES_PER_DAY - self.days
+            self.extend_horizon(max(1, need))
+        return self.advance_to(day_end)
+
+    def finish(self):
+        """Refund resting orders and finalize recorder. Idempotent."""
+        if self._finished:
+            return self._result_tuple()
         self._refund_all_resting()
         if self.recorder is not None:
             self.recorder.finalize(
@@ -746,7 +874,10 @@ class Simulation:
                     "auction_count": len(self.session_prints),
                 }
             )
+        self._finished = True
+        return self._result_tuple()
 
+    def _result_tuple(self):
         return (
             self.bid_data,
             self.ask_data,
@@ -763,8 +894,23 @@ class Simulation:
             self.debt_data,
         )
 
+    def run(self):
+        """Batch entry point — thin wrapper over start / advance_to / finish.
+
+        Always re-initializes the event queue (same as the former monolithic loop).
+        For multi-day continuation without reset, use ``start()`` / ``advance_to()``
+        / ``extend_horizon()`` directly instead of ``run()``.
+        """
+        self._started = False
+        self._finished = False
+        self.start()
+        self.advance_to(self.total_minutes)
+        return self.finish()
+
     def reset(self):
         self._refund_all_resting()
+        self._started = False
+        self._finished = False
         self.bid_data.clear()
         self.ask_data.clear()
         self.mid_data.clear()

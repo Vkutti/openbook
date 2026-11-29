@@ -95,15 +95,26 @@ def test_fastapi_list_and_snapshot(tmp_path):
     assert client.get("/health").json()["ok"] is True
     runs = client.get("/runs").json()
     assert any(r["run_id"] == run_id for r in runs)
+    assert all("path" not in r for r in runs)
 
     meta = client.get(f"/runs/{run_id}").json()
     assert meta["seed"] == 11
+    assert "path" not in meta
 
     t = meta["max_tick"] or 0
     snap = client.get(f"/runs/{run_id}/snapshot", params={"t": t}).json()
     assert snap["tick"] == t
     assert "books" in snap
 
+    series = client.get(f"/runs/{run_id}/series", params={"symbol": "ABC"}).json()
+    assert series["symbol"] == "ABC"
+    assert len(series["points"]) > 0
+    assert all("fundamental" not in p for p in series["points"])
+
+    strategies = client.get(f"/runs/{run_id}/strategies").json()
+    assert "strategies" in strategies
+
+    assert client.get("/runs/bad id!").status_code == 400
     missing = client.get("/runs/does-not-exist")
     assert missing.status_code == 404
 

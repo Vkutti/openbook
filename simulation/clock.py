@@ -1,15 +1,78 @@
-"""Trading-minute calendar clock (NYSE-style session).
+"""Clocks for simulation and live exchange.
 
-1 simulation tick = 1 trading minute.
-Session: 09:30–16:00 → 390 minutes per day.
+SimClock: discrete trading-minute calendar (batch research runs).
+Clock / RealClock / ManualClock: injectable wall time for the live worker.
 """
 
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from datetime import datetime, timedelta
+import time as time_mod
+from zoneinfo import ZoneInfo
+
+from simulation.session import EXCHANGE_TZ
+
 MINUTES_PER_DAY = 390
-OPEN_MINUTE = 9 * 60 + 30   # 09:30 from midnight
-CLOSE_MINUTE = 16 * 60      # 16:00 from midnight
+OPEN_MINUTE = 9 * 60 + 30  # 09:30 from midnight
+CLOSE_MINUTE = 16 * 60  # 16:00 from midnight
+
+
+class Clock(ABC):
+    """Injectable time source for the live engine."""
+
+    @abstractmethod
+    def now(self) -> datetime:
+        """Timezone-aware current time."""
+
+    @abstractmethod
+    def sleep(self, seconds: float) -> None:
+        """Block or advance by ``seconds``."""
+
+
+class RealClock(Clock):
+    """Wall clock in America/New_York."""
+
+    def __init__(self, tz: ZoneInfo = EXCHANGE_TZ):
+        self.tz = tz
+
+    def now(self) -> datetime:
+        return datetime.now(self.tz)
+
+    def sleep(self, seconds: float) -> None:
+        if seconds > 0:
+            time_mod.sleep(seconds)
+
+
+class ManualClock(Clock):
+    """Deterministic clock for tests — sleep advances time without waiting."""
+
+    def __init__(self, start: datetime | None = None):
+        if start is None:
+            start = datetime(2024, 6, 3, 9, 0, 0, tzinfo=EXCHANGE_TZ)  # weekday
+        if start.tzinfo is None:
+            raise ValueError("start must be timezone-aware")
+        self._now = start.astimezone(EXCHANGE_TZ)
+
+    def now(self) -> datetime:
+        return self._now
+
+    def sleep(self, seconds: float) -> None:
+        self._now = self._now + timedelta(seconds=seconds)
+
+    def set(self, when: datetime) -> None:
+        if when.tzinfo is None:
+            raise ValueError("when must be timezone-aware")
+        self._now = when.astimezone(EXCHANGE_TZ)
 
 
 class SimClock:
+    """Trading-minute calendar clock (NYSE-style session labels).
+
+    1 simulation tick = 1 trading minute.
+    Session: 09:30–16:00 → 390 minutes per day.
+    """
+
     def __init__(self, minute_index=0):
         self.minute_index = int(minute_index)
 
@@ -28,7 +91,7 @@ class SimClock:
 
     @property
     def clock_minute(self):
-        """Minutes since midnight on the wall clock."""
+        """Minutes since midnight on the session template clock."""
         return OPEN_MINUTE + self.session_minute
 
     @property

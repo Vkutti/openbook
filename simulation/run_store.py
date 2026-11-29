@@ -111,7 +111,7 @@ def snapshot_at(run_id, tick, runs_dir=None, tape_limit=50, headline_limit=20):
     for event in iter_events(run_id, runs_dir=runs_dir, to_tick=tick):
         last_tick_seen = event["tick"]
         et = event["type"]
-        if et == "bbo":
+        if et in ("bbo", "book"):
             sym = event["symbol"]
             if sym not in books:
                 books[sym] = {}
@@ -138,6 +138,14 @@ def snapshot_at(run_id, tick, runs_dir=None, tape_limit=50, headline_limit=20):
                 flow_multiplier = event["flow_multiplier"]
             if event.get("risk_free_rate") is not None:
                 risk_free_rate = event["risk_free_rate"]
+        elif et == "session":
+            # Apply phase to all books when no per-symbol override
+            for sym in books:
+                books[sym]["session_phase"] = event.get("phase") or books[sym].get(
+                    "session_phase"
+                )
+        elif et == "day_summary":
+            pass  # available via dedicated endpoint; not part of book view
         elif et == "trade":
             tape.append(
                 {
@@ -204,3 +212,75 @@ def snapshot_at(run_id, tick, runs_dir=None, tape_limit=50, headline_limit=20):
         "seed": meta.get("seed"),
         "days": meta.get("days"),
     }
+
+
+def series_for_symbol(run_id, symbol, runs_dir=None, to_tick=None):
+    """Public mid/last/bid/ask time series for charting (no FV / company)."""
+    points = []
+    auctions = []
+    halts = []
+    for event in iter_events(run_id, runs_dir=runs_dir, to_tick=to_tick):
+        if event.get("symbol") != symbol and event["type"] in (
+            "bbo",
+            "book",
+            "auction",
+            "halt",
+        ):
+            continue
+        et = event["type"]
+        if et in ("bbo", "book") and event.get("symbol") == symbol:
+            mid = event.get("mid")
+            last = event.get("last")
+            price = mid if mid is not None else last
+            if price is None:
+                continue
+            points.append(
+                {
+                    "tick": event["tick"],
+                    "mid": mid,
+                    "last": last,
+                    "best_bid": event.get("best_bid"),
+                    "best_ask": event.get("best_ask"),
+                    "time_label": event.get("time_label"),
+                }
+            )
+        elif et == "auction" and event.get("symbol") == symbol:
+            auctions.append(
+                {
+                    "tick": event["tick"],
+                    "phase": event.get("phase"),
+                    "price": event.get("price"),
+                    "volume": event.get("volume", 0),
+                }
+            )
+        elif et == "halt" and event.get("symbol") == symbol:
+            halts.append(
+                {
+                    "tick": event["tick"],
+                    "until_tick": event.get("until_tick"),
+                    "price": event.get("price"),
+                }
+            )
+    return {"symbol": symbol, "points": points, "auctions": auctions, "halts": halts}
+
+
+def strategy_stats(run_id, runs_dir=None, to_tick=None):
+    """Aggregate public strategy activity from trade events (no wallets)."""
+    stats = {}
+    for event in iter_events(run_id, runs_dir=runs_dir, to_tick=to_tick):
+        if event["type"] != "trade":
+            continue
+        qty = int(event.get("quantity") or 0)
+        notional = float(event.get("price") or 0) * qty
+        for role, key in (("buy_type", "buys"), ("sell_type", "sells")):
+            name = event.get(role) or "Unknown"
+            bucket = stats.setdefault(
+                name,
+                {"type": name, "trades": 0, "buys": 0, "sells": 0, "volume": 0, "notional": 0.0},
+            )
+            bucket["trades"] += 1
+            bucket[key] += 1
+            bucket["volume"] += qty
+            bucket["notional"] += notional
+    rows = sorted(stats.values(), key=lambda r: r["trades"], reverse=True)
+    return {"strategies": rows}

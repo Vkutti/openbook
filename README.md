@@ -10,7 +10,15 @@ python main.py --days 5 --seed 42 --record
 python main.py --days 21 --seed 7
 pytest
 python experiments/stylized_facts.py --seeds 30 --days 21
-uvicorn api.app:app --reload
+
+# Live engine worker (writes runs/live/<YYYY-MM-DD>/; unseeded unless --seed for dev)
+python -m engine.live_worker --session nyse
+# Session switch: --session always_open|nyse
+
+# API tails the live day log (engine never knows about web clients)
+# ASE_LIVE=0 replay-only; ASE_SESSION=nyse|always_open; ASE_PRODUCTION=1 disables time_scale≠1
+uvicorn api.app:app --host 127.0.0.1 --port 8000
+cd frontend && npm install && npm run dev
 ```
 
 `--seed` makes runs reproducible. `--record` writes a JSONL event log under `runs/<run_id>/` (meta, events, tick index) for replay.
@@ -18,15 +26,19 @@ uvicorn api.app:app --reload
 ### Replay API (Slice 2)
 
 ```bash
-# after a --record run
 uvicorn api.app:app --host 127.0.0.1 --port 8000
 curl http://127.0.0.1:8000/runs
 curl 'http://127.0.0.1:8000/runs/<run_id>/snapshot?t=100'
+curl 'http://127.0.0.1:8000/runs/<run_id>/series?symbol=ABC'
+curl 'http://127.0.0.1:8000/runs/<run_id>/strategies'
 # WebSocket: ws://127.0.0.1:8000/runs/<run_id>/play
-#   client cmds: {"cmd":"pause"|"resume"|"speed"|"seek", "value"|"tick": ...}
 ```
 
-Payloads keep the observation contract: no live `Company`, no true FV, headlines expose sign/intensity only.
+CORS allows local Vite origins only (`localhost`/`127.0.0.1` on 5173/4173/3000). Run ids are validated; filesystem paths are not returned. Payloads keep the observation contract: no live `Company`, no true FV, headlines expose sign/intensity only.
+
+### Exchange UI (Slice 3)
+
+Midnight Exchange terminal (`frontend/`): chart + scrubber, depth book, tape, headlines, agent radar. Theme tokens match the project palette (`#0B0F14` / `#22C55E` / `#EF5350` / `#3B82F6`). Vite proxies `/api` and `/ws` to the FastAPI server.
 
 ## Time & session
 
@@ -84,21 +96,25 @@ Multi-seed stylized facts (`experiments/stylized_facts.py`):
 ## Layout
 
 ```
-exchange/      OrderBook, ticks, MarketState / PublicHeadline
+exchange/      OrderBook, ticks, MarketState / PublicHeadline (matching only)
+engine/        Live worker: LiveEngine, SessionController, `python -m engine.worker`
 company/       Company, Economy, sector, events
 traders/       strategies
-simulation/    SimClock, Simulation, Event, recorder, run_store
-api/           FastAPI replay (list / snapshot / WebSocket play)
+simulation/    SimClock, RealClock/ManualClock, SessionPhase, Simulation, recorder
+api/           FastAPI replay (list / snapshot / series / strategies / WS play)
+frontend/      Vite + React Midnight Exchange UI
 runs/          recorded JSONL runs (gitignored)
 experiments/   multi-seed stylized facts
-main.py        CLI entry (`--days`, `--seed`, `--record`)
+main.py        Batch research CLI (`--days`, `--seed`, `--record`)
 tests/
 ```
 
 ## Roadmap
 
-**Done:** realism core, multi-name listings, open/close cross, depth, sector/liquidity events, expanded strategies, rolling breakers, observation contract, seed/CLI, stylized-fact harness, **run recorder + FastAPI replay (Slice 2)**.
+**Done:** realism core, multi-name listings, open/close cross, depth, sector/liquidity events, expanded strategies, rolling breakers, observation contract, seed/CLI, stylized-fact harness, run recorder + FastAPI replay (**Slice 2**), exchange UI (**Slice 3**).
 
-**Next (Slice 3):** Vite/React exchange UI — chart, book, tape, agent panel, scrubber.
+**In progress — Live NYSE-hours exchange:** steppable sim, `LiveRunner` + NYSE calendar, per-day `LiveDayRecorder` (`runs/live/<date>/`, `seed: null`), API tails the log (`/live`, `/days`, WS fan-out). Session switch: `ASE_SESSION=nyse|always_open`. Matching stays in `exchange/`.
 
-**Later:** paper trading, experiment lab UI, shorts, ex-div to holders, earnings calendar, maker–taker, options.
+**Next:** live worker loop (PRE_OPEN → continuous), live WS feed, hosted deploy; after-hours replay of the day.
+
+**Later:** paper trading, shorts, ex-div, earnings calendar, maker–taker, options.

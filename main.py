@@ -88,7 +88,7 @@ def build_companies():
 def build_traders(symbols):
     name_pool = list(dict.fromkeys(FIRST_NAMES))
     random.shuffle(name_pool)
-    name_index = {"i": 0}
+    name_index = {"i": 0} 
 
     def next_name(strategy_tag, index):
         if name_index["i"] >= len(name_pool):
