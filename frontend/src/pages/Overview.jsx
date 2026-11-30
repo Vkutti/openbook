@@ -28,7 +28,7 @@ function MoverTable({ rows }) {
           {rows.slice(0, 8).map((r) => (
             <tr key={r.symbol}>
               <td>
-                <Link className="ticker" to={`/terminal?symbol=${r.symbol}`}>
+                <Link className="ticker" to={`/?symbol=${r.symbol}`}>
                   {r.symbol}
                 </Link>
               </td>

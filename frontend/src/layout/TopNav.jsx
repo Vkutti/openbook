@@ -58,7 +58,7 @@ export default function TopNav({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && matches[0]) {
-                navigate(`/terminal?symbol=${matches[0]}`)
+                navigate(`/?symbol=${matches[0]}`)
                 setQuery('')
               }
             }}
@@ -74,7 +74,7 @@ export default function TopNav({
                 type="button"
                 className="ob-search-result mono"
                 onClick={() => {
-                  navigate(`/terminal?symbol=${s}`)
+                  navigate(`/?symbol=${s}`)
                   setQuery('')
                 }}
               >

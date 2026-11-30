@@ -14,7 +14,8 @@ export default function AppShell() {
   const [symbols, setSymbols] = useState([])
 
   const title = PAGE_TITLES[location.pathname] || 'OpenBook'
-  const isTerminal = location.pathname.startsWith('/terminal')
+  // Terminal is the home desk (`/`); `/terminal` redirects there.
+  const isTerminal = location.pathname === '/' || location.pathname.startsWith('/terminal')
 
   useEffect(() => {
     setMobileOpen(false)

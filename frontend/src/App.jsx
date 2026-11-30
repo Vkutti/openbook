@@ -17,9 +17,10 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<AppShell />}>
-            <Route index element={<Overview />} />
+            <Route index element={<Terminal />} />
+            <Route path="overview" element={<Overview />} />
             <Route path="markets" element={<Placeholder />} />
-            <Route path="terminal" element={<Terminal />} />
+            <Route path="terminal" element={<Navigate to="/" replace />} />
             <Route path="agents" element={<Placeholder />} />
             <Route path="portfolio" element={<Placeholder />} />
             <Route path="activity" element={<Placeholder />} />
