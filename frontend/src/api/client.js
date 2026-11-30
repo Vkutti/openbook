@@ -104,6 +104,10 @@ export function getLiveStrategies() {
   return request('/live/strategies')
 }
 
+export function getLivePortfolio() {
+  return request('/live/portfolio')
+}
+
 export function getLiveEconomy() {
   return request('/live/economy')
 }

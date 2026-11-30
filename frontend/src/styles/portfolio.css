@@ -1,0 +1,66 @@
+.ob-portfolio-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ob-portfolio-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ob-portfolio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.95fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .ob-portfolio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ob-portfolio-chart .ob-chart-frame {
+  min-height: 220px;
+}
+
+.ob-sector-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ob-sector-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ob-sector-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.ob-sector-track {
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ob-border);
+  overflow: hidden;
+}
+
+.ob-sector-fill {
+  height: 100%;
+  background: var(--ob-chart);
+}
+
+.ob-portfolio-footnote {
+  font-size: 11px;
+  margin: 4px;
+  line-height: 1.4;
+}

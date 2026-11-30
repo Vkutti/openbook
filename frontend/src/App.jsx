@@ -3,6 +3,8 @@ import { ThemeProvider } from './theme/ThemeProvider'
 import AppShell from './layout/AppShell'
 import Overview from './pages/Overview'
 import Terminal from './pages/Terminal'
+import Agents from './pages/Agents'
+import Portfolio from './pages/Portfolio'
 import Placeholder from './pages/Placeholder'
 
 import './styles/tokens.css'
@@ -21,8 +23,8 @@ export default function App() {
             <Route path="overview" element={<Overview />} />
             <Route path="markets" element={<Placeholder />} />
             <Route path="terminal" element={<Navigate to="/" replace />} />
-            <Route path="agents" element={<Placeholder />} />
-            <Route path="portfolio" element={<Placeholder />} />
+            <Route path="agents" element={<Agents />} />
+            <Route path="portfolio" element={<Portfolio />} />
             <Route path="activity" element={<Placeholder />} />
             <Route path="settings" element={<Placeholder />} />
             <Route path="*" element={<Navigate to="/" replace />} />

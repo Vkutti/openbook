@@ -220,8 +220,11 @@ class Simulation:
         # Macro calendar slots within each day (session minutes)
         self.macro_slots = [
             (30, "open_bias"),
+            (120, "jobs"),
             (180, "midday"),
+            (240, "cpi"),
             (300, "fomc"),
+            (330, "gdp"),
         ]
         self._fired_macro_slots = set()
 

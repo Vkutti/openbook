@@ -44,6 +44,7 @@ from simulation.day_store import (
 from simulation.calendar import next_open, phase_from_calendar
 from simulation.clock import RealClock
 from simulation.live_recorder import live_root
+from simulation.portfolio_public import build_live_portfolio_payload
 from simulation.recorder import DEFAULT_RUNS_DIR
 from simulation.run_store import (
     iter_events,
@@ -507,6 +508,36 @@ def live_economy():
             pass
 
     payload = {"ok": True, "economy": economy_view, "worker": worker}
+    _assert_observation_contract(payload)
+    return payload
+
+
+@app.get("/live/portfolio")
+def live_portfolio():
+    """Simulated desk aggregate MTM — not a user wallet (Phase 3)."""
+    day = current_day_meta(runs_dir=RUNS_DIR)
+    trading_date = day["run_id"] if day else None
+    sim = None
+    phase = None
+    try:
+        runner = getattr(WORKER, "runner", None)
+        sim = getattr(runner, "simulation", None)
+        status = getattr(runner, "status", None)
+        if status is not None:
+            phase = getattr(status, "phase", None)
+    except Exception:
+        sim = None
+
+    payload = build_live_portfolio_payload(
+        simulation=sim,
+        runs_dir=RUNS_DIR,
+        trading_date=trading_date,
+        phase=phase,
+    )
+    blob = json.dumps(payload).lower()
+    for banned in ("fundamental_value", "fundamental_price", "magnitude", "trader_id", "fv_bias"):
+        if banned in blob:
+            raise HTTPException(status_code=500, detail=f"observation leak: {banned}")
     _assert_observation_contract(payload)
     return payload
 

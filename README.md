@@ -19,9 +19,11 @@ ASE_SESSION=always_open ASE_SEPARATE_WORKER=1 ASE_LIVE=0 \
 cd frontend && npm install && npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-- UI: http://127.0.0.1:5173/
-- API: http://127.0.0.1:8000/ (`/health`, `/live`, `/live/snapshot`, `/live/series?symbol=ABC`)
+- UI: http://127.0.0.1:5173/ (Terminal, Overview, **Agents** `/agents`, **Portfolio** `/portfolio`)
+- API: http://127.0.0.1:8000/ (`/health`, `/live`, `/live/snapshot`, `/live/series?symbol=ABC`, `/live/strategies`, `/live/portfolio`)
 - Session: `--session always_open` or `nyse` (also `ASE_SESSION`)
+
+**Agents** (`/agents`) ranks public strategy aggregates from `/live/strategies`. **Portfolio** (`/portfolio`) shows simulated-desk MTM, holdings, sector weights, strategy day P&amp;L, and an equity curve from closed `day_summary` days — not a user wallet. Paper trading / custom bots are Phase 4.
 
 Production-like Docker: see [docs/DEPLOY.md](docs/DEPLOY.md). Copy `.env.example` → `.env` and set `ASE_CORS_ORIGINS`.
 
@@ -129,7 +131,7 @@ company/       Company, Economy, profiles/*.yaml, competition / politics / event
 traders/       strategies
 simulation/    Simulation, live_pulse, LiveDayRecorder, checkpoints, run_store
 api/           FastAPI live + replay (snapshot / series / strategies / WS)
-frontend/      Vite + React terminal (1s poll of live series for charts)
+frontend/      Vite + React terminal + Agents + Portfolio desk
 runs/          batch + live JSONL (gitignored)
 experiments/   multi-seed stylized facts
 main.py        Batch research CLI (`--days`, `--seed`, `--record`)

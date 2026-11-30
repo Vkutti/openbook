@@ -281,6 +281,18 @@ class LiveDayRecorder:
         clean = {k: v for k, v in summary.items() if k not in ("seed", "magnitude")}
         self.emit("day_summary", tick, **clean)
 
+    def record_portfolio(self, tick, desk: dict):
+        """Public desk aggregate snapshot (no wallets / FV / seeds)."""
+        payload = {
+            "trading_date": self.trading_date,
+            "equity": desk.get("equity"),
+            "holdings_by_symbol": desk.get("holdings_by_symbol") or [],
+            "by_strategy": desk.get("by_strategy") or [],
+            "sector_breakdown": desk.get("sector_breakdown") or [],
+            "lifecycle_today": desk.get("lifecycle_today"),
+        }
+        self.emit("portfolio", tick, **payload)
+
     def record_auction(self, tick, symbol, phase, price, volume=0):
         self.emit(
             "auction",

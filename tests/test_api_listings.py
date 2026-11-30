@@ -43,3 +43,46 @@ def test_live_economy_shape():
         "policy_stance",
     ):
         assert key in eco
+    blob = res.text.lower()
+    for banned in (
+        "fundamental_value",
+        "fundamental_price",
+        "magnitude",
+        '"seed"',
+        "earnings",
+        "book_value",
+    ):
+        assert banned not in blob
+
+
+def test_live_strategies_public_contract():
+    res = client.get("/live/strategies")
+    # 200 when a live day exists; 503 when cold — both must stay observation-safe
+    assert res.status_code in (200, 503)
+    if res.status_code != 200:
+        return
+    body = res.json()
+    assert "strategies" in body
+    assert isinstance(body["strategies"], list)
+    for row in body["strategies"]:
+        assert set(row.keys()) <= {
+            "type",
+            "trades",
+            "buys",
+            "sells",
+            "volume",
+            "notional",
+        }
+        assert "type" in row
+    blob = res.text.lower()
+    for banned in (
+        "fundamental_value",
+        "fundamental_price",
+        "magnitude",
+        '"seed"',
+        "trader_id",
+        "wallet",
+        "cash",
+        "fv_bias",
+    ):
+        assert banned not in blob

@@ -156,9 +156,48 @@ def test_liquidity_event_sets_stress():
     sim._fire_market_event(event)
     assert sim.liquidity_stress == stress_multiplier_from_event(event)
     assert sim.liquidity_stress_until > 10
+    assert sim._liquidity_recover_pending is True
     state = sim.build_market_state("ABC", mm)
     assert state.liquidity_stress > 1.0
     assert state.bid_depth is not None
+
+
+def test_liquidity_recover_eases_stress_and_clears_pending():
+    company = _co("ABC Inc", "Technology", "ABC")
+    mm = MarketMaker("mm", 100000, 1000, 0)
+    sim = Simulation(Exchange(), [mm], company=company, days=1, enable_auctions=False)
+    dry = generate_liquidity_event(0)
+    dry.kind = "liquidity_dryup"
+    dry.magnitude = 0.06
+    sim.current_tick = 10
+    sim._fire_market_event(dry)
+    assert sim._liquidity_recover_pending is True
+    recover = generate_liquidity_event(20, prefer_recover=True)
+    assert recover.kind == "liquidity_recover"
+    sim.current_tick = 20
+    sim._fire_market_event(recover)
+    assert sim._liquidity_recover_pending is False
+    assert sim.liquidity_stress == stress_multiplier_from_event(recover)
+    assert sim.liquidity_stress < stress_multiplier_from_event(dry)
+
+
+def test_politics_event_wires_into_public_tape():
+    from company.politics_event import generate_politics_event
+
+    company = _co("ABC Inc", "Technology", "ABC")
+    mm = MarketMaker("mm", 100000, 1000, 0)
+    sim = Simulation(Exchange(), [mm], company=company, days=1, enable_auctions=False)
+    event = generate_politics_event(5, company=company, sector=company.industry)
+    event.kind = "regulation_ease"
+    event.magnitude = 0.03
+    sim.current_tick = 5
+    before_stance = sim.economy.policy_stance
+    sim._fire_market_event(event, company)
+    assert any(e.source == "politics" for e in sim.event_history)
+    state = sim.build_market_state("ABC", mm)
+    assert any(e.source == "politics" for e in state.recent_events)
+    # Macro stance should have moved for regulation_ease (dovish nudge)
+    assert sim.economy.policy_stance != before_stance or abs(event.magnitude) < 0.001
 
 
 def test_sector_apply_moves_matching_company():
@@ -173,3 +212,11 @@ def test_new_trader_classes_construct():
     for cls in (MeanReversionTrader, BreakoutTrader, AttentionTrader):
         t = cls("x", 5000, 20, 0)
         assert t.trader_id is not None
+
+
+def test_macro_calendar_includes_cpi_jobs_gdp_slots():
+    company = _co("ABC Inc", "Technology", "ABC")
+    mm = MarketMaker("mm", 100000, 1000, 0)
+    sim = Simulation(Exchange(), [mm], company=company, days=1, enable_auctions=False)
+    names = {name for _, name in sim.macro_slots}
+    assert {"open_bias", "midday", "fomc", "cpi", "jobs", "gdp"} <= names

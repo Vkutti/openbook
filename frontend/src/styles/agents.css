@@ -1,0 +1,131 @@
+.ob-agents-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ob-agents-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ob-agents-terminal-link {
+  font-size: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--ob-chart);
+  text-decoration: none;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius);
+  padding: 4px 10px;
+  background: var(--ob-surface);
+}
+
+.ob-agents-terminal-link:hover {
+  border-color: var(--ob-chart);
+}
+
+.ob-agents-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.9fr);
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .ob-agents-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ob-agents-main .agents {
+  min-height: 240px;
+}
+
+.agents-head-full {
+  grid-template-columns: 28px minmax(0, 1.4fr) 64px 56px 64px 72px 56px;
+}
+
+.agents-head-full + .agents-body .agent-row,
+.agents-head-full ~ .agents-body .agent-row,
+.ob-agents-main .agent-row {
+  grid-template-columns: 28px minmax(0, 1.4fr) 64px 56px 64px 72px 56px;
+}
+
+.agent-row-link {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.agent-row-link:hover {
+  background: color-mix(in srgb, var(--ob-chart) 8%, transparent);
+}
+
+.agent-row .rank {
+  font-size: 11px;
+  z-index: 1;
+}
+
+.mix {
+  display: flex;
+  align-items: center;
+  z-index: 1;
+}
+
+.mix-track {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ob-bear) 55%, var(--ob-border));
+  overflow: hidden;
+}
+
+.mix-buy {
+  display: block;
+  height: 100%;
+  background: var(--ob-bull);
+}
+
+.ob-sector-chips {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.ob-agents-listings {
+  display: flex;
+  flex-direction: column;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.ob-agents-listing-row {
+  display: grid;
+  grid-template-columns: 52px 88px minmax(0, 1fr);
+  gap: 8px;
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--ob-border);
+  text-decoration: none;
+  color: inherit;
+  font-size: 12px;
+  align-items: baseline;
+}
+
+.ob-agents-listing-row:hover {
+  background: color-mix(in srgb, var(--ob-chart) 8%, transparent);
+}
+
+.ob-agents-listing-row .listing-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-agents-footnote {
+  font-size: 11px;
+  margin: 8px 4px 0;
+  line-height: 1.4;
+}

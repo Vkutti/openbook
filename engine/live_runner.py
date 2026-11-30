@@ -94,6 +94,8 @@ class LiveRunner:
         self._restored = False
         self._last_full_book_wall = 0.0
         self._last_meta_flush_wall = 0.0
+        self._last_portfolio_wall = 0.0
+        self.portfolio_every_sec = 5.0
         self._book_rotate_idx = 0
 
         self.simulation.live_mode = True
@@ -255,6 +257,23 @@ class LiveRunner:
             self._emit_books(tick, force=False, symbols=sorted(publish))
         self.simulation.drain_dirty_symbols()
 
+    def _maybe_emit_portfolio(self, tick: int, force: bool = False):
+        """Publish public desk MTM ~every few seconds for the API (separate-worker safe)."""
+        if self.recorder is None:
+            return
+        now = time_mod.monotonic()
+        if not force and (now - self._last_portfolio_wall) < self.portfolio_every_sec:
+            return
+        from simulation.portfolio_public import desk_aggregate
+
+        desk = desk_aggregate(self.simulation)
+        lifecycle = None
+        if self.simulation.daily_summaries:
+            lifecycle = self.simulation.daily_summaries[-1].get("lifecycle")
+        desk["lifecycle_today"] = lifecycle
+        self.recorder.record_portfolio(max(0, int(tick)), desk)
+        self._last_portfolio_wall = now
+
     def _maybe_day_summary(self, phase: SessionPhase, tick: int):
         """Prefer Simulation._end_of_day summaries; only emit a stub if none yet."""
         if self.recorder is None or self._day_summary_written:
@@ -338,6 +357,9 @@ class LiveRunner:
                     dirty,
                     force_all=(self.simulation.current_tick != prev_tick),
                 )
+            self._maybe_emit_portfolio(
+                self.simulation.current_tick, force=catching_up
+            )
             # Soft-flush every poll (tailer sees trades/books); meta/index ~1Hz
             self.recorder.soft_flush()
             now_mono = time_mod.monotonic()
