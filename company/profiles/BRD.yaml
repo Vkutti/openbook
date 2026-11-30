@@ -1,0 +1,26 @@
+symbol: BRD
+name: BrightDay Brands
+sector: Consumer
+style: growth
+tagline: Packaged foods and beverage brands.
+writeup: BrightDay Brands owns snack and beverage labels sold through grocery and convenience. Pricing
+  power varies with commodity inputs. Private-label share gains are a competitive threat.
+products:
+- BrightBars
+- DayFizz
+- CrunchKit
+rivals:
+- ORB
+- RTL
+- LUX
+substitutes: []
+cash: 7600000
+debt: 1900000
+earnings: 580000
+revenue: 3000000
+book: 6600000
+shares: 1000000
+dividend_yield: 0.45
+headline_aliases:
+- BrightDay
+- DayFizz

@@ -15,7 +15,7 @@ from traders.mean_reversion_trader import MeanReversionTrader
 from traders.breakout_trader import BreakoutTrader
 from traders.attention_trader import AttentionTrader
 
-from company.company import Company
+from company.profiles_loader import build_companies_from_profiles
 from simulation.recorder import RunRecorder
 
 import argparse
@@ -28,16 +28,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from collections import defaultdict
-
-COMPANY_SPECS = [
-    ("ABC Incorporated", "Technology", "ABC", 10000000, 2000000, 1000000, 3600000, 8000000),
-    ("NexBank Corp", "Finance", "NBK", 12000000, 5000000, 900000, 4000000, 9000000),
-    ("Helix Health", "Healthcare", "HLX", 8000000, 1500000, 700000, 3000000, 7000000),
-    ("Volt Utilities", "Utilities", "VLT", 9000000, 3500000, 600000, 2800000, 7500000),
-    ("Orbit Retail", "Consumer", "ORB", 7000000, 1800000, 550000, 3200000, 6500000),
-    ("Forge Industrial", "Industrial", "FRG", 8500000, 2200000, 650000, 3100000, 7200000),
-    ("Nova Biotech", "Biotech", "NVA", 6000000, 1200000, 400000, 2200000, 5000000),
-]
 
 FIRST_NAMES = [
     "James", "Michael", "William", "David", "John", "Robert", "Joseph", "Thomas",
@@ -77,18 +67,18 @@ def seed_everything(seed):
 
 
 def build_companies():
-    companies = {}
-    for name, industry, symbol, money0, debt, earn, rev, book in COMPANY_SPECS:
-        companies[symbol] = Company(
-            name, industry, money0, debt, earn, rev, book, 1000000, 0.5, symbol=symbol
-        )
-    return companies
+    return build_companies_from_profiles()
+
+
+def _scaled_count(base, n, reference=7):
+    """Keep approx. bots/symbol near the original 7-name universe."""
+    return max(base, int(round(base * n / reference)))
 
 
 def build_traders(symbols):
     name_pool = list(dict.fromkeys(FIRST_NAMES))
     random.shuffle(name_pool)
-    name_index = {"i": 0} 
+    name_index = {"i": 0}
 
     def next_name(strategy_tag, index):
         if name_index["i"] >= len(name_pool):
@@ -117,60 +107,24 @@ def build_traders(symbols):
         traders.append(assign(MarketMaker(next_name("MM", i + 20), 250000, 12000, 0), sym))
         traders.append(assign(MarketMaker(next_name("MM", i + 40), 250000, 12000, 0), sym))
 
-    for i in range(48):
-        cash = random.choice(money)
-        traders.append(
-            assign(RandomTrader(next_name("RND", i), cash, starter_inventory(cash), 0), round_robin(i))
-        )
-    for i in range(36):
-        cash = random.choice(money)
-        traders.append(
-            assign(FairValueTrader(next_name("FV", i), cash, starter_inventory(cash), 0), round_robin(i))
-        )
-    for i in range(24):
-        cash = random.choice(money)
-        traders.append(
-            assign(MomentumTrader(next_name("MOM", i), cash, starter_inventory(cash), 0), round_robin(i))
-        )
-    for i in range(18):
-        cash = random.choice(money)
-        traders.append(
-            assign(PersistentTrader(next_name("PER", i), cash, starter_inventory(cash), 0), round_robin(i))
-        )
-    for i in range(18):
-        cash = random.choice(money)
-        traders.append(
-            assign(SentimentTrader(next_name("SENT", i), cash, starter_inventory(cash), 0), round_robin(i))
-        )
-    for i in range(18):
-        cash = random.choice(money)
-        traders.append(
-            assign(NewsTrader(next_name("NEWS", i), cash, starter_inventory(cash), 0), round_robin(i))
-        )
-    for i in range(18):
-        cash = random.choice(money)
-        traders.append(
-            assign(
-                MeanReversionTrader(next_name("MR", i), cash, starter_inventory(cash), 0),
-                round_robin(i),
+    pools = [
+        (RandomTrader, "RND", _scaled_count(48, n)),
+        (FairValueTrader, "FV", _scaled_count(36, n)),
+        (MomentumTrader, "MOM", _scaled_count(24, n)),
+        (PersistentTrader, "PER", _scaled_count(18, n)),
+        (SentimentTrader, "SENT", _scaled_count(18, n)),
+        (NewsTrader, "NEWS", _scaled_count(18, n)),
+        (MeanReversionTrader, "MR", _scaled_count(18, n)),
+        (BreakoutTrader, "BO", _scaled_count(15, n)),
+        (AttentionTrader, "ATT", _scaled_count(15, n)),
+    ]
+    for cls, tag, count in pools:
+        for i in range(count):
+            cash = random.choice(money)
+            traders.append(
+                assign(cls(next_name(tag, i), cash, starter_inventory(cash), 0), round_robin(i))
             )
-        )
-    for i in range(15):
-        cash = random.choice(money)
-        traders.append(
-            assign(
-                BreakoutTrader(next_name("BO", i), cash, starter_inventory(cash), 0),
-                round_robin(i),
-            )
-        )
-    for i in range(15):
-        cash = random.choice(money)
-        traders.append(
-            assign(
-                AttentionTrader(next_name("ATT", i), cash, starter_inventory(cash), 0),
-                round_robin(i),
-            )
-        )
+
     for i in range(n * 2):
         cash = random.choice(money)
         traders.append(

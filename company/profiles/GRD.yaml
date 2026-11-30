@@ -1,0 +1,27 @@
+symbol: GRD
+name: Gridwell Energy
+sector: Utilities
+style: cyclical
+tagline: Competitive retail power and grid services.
+writeup: Gridwell sells competitive retail electricity and demand-response services. Margins flex with
+  wholesale power prices. Customer churn and weather-driven load are risks.
+products:
+- Gridwell Retail
+- DemandFlex
+- HomeWatt
+rivals:
+- VLT
+- PWR
+- WAT
+substitutes:
+- WND
+cash: 8100000
+debt: 2900000
+earnings: 500000
+revenue: 2600000
+book: 7000000
+shares: 1000000
+dividend_yield: 0.35
+headline_aliases:
+- Gridwell
+- DemandFlex

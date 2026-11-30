@@ -1,0 +1,26 @@
+symbol: FRG
+name: Forge Industrial
+sector: Industrial
+style: cyclical
+tagline: Heavy machinery and industrial components.
+writeup: Forge Industrial manufactures machinery and components for factories and infrastructure. Orders
+  follow CapEx and construction cycles. Supply-chain delays and input costs are recurring risks.
+products:
+- Forge Press
+- TorqueLine
+- PlantOS
+rivals:
+- MCH
+- LOG
+- AER
+substitutes: []
+cash: 8500000
+debt: 2200000
+earnings: 650000
+revenue: 3100000
+book: 7200000
+shares: 1000000
+dividend_yield: 0.5
+headline_aliases:
+- Forge Industrial
+- TorqueLine

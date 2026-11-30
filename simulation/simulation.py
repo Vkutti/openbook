@@ -9,13 +9,28 @@ from exchange.ticks import round_to_tick
 from company.company import Company
 from company.news_event import generate_news_event, apply_news_event
 from company.social_event import generate_social_event, apply_social_event
-from company.economic_event import generate_economic_event, apply_economic_event
+from company.economic_event import (
+    generate_economic_event,
+    apply_economic_event,
+    apply_economic_to_economy,
+)
 from company.sector_event import generate_sector_event, apply_sector_event
 from company.liquidity_event import (
     generate_liquidity_event,
     stress_multiplier_from_event,
     duration_from_event,
 )
+from company.politics_event import (
+    generate_politics_event,
+    apply_politics_event,
+    apply_politics_to_economy,
+)
+from company.competition_event import (
+    generate_competition_event,
+    apply_competition_event,
+)
+from company.competition import CompetitionGraph
+from company.profiles_loader import load_all_profiles
 from company.economy import Economy
 from simulation.clock import SimClock, MINUTES_PER_DAY
 from simulation.events import Event
@@ -97,10 +112,43 @@ class Simulation:
         self.primary_symbol = self.company.symbol
         self.economy = economy or Economy()
 
+        # Profiles / competition graph (optional if tests use ad-hoc companies)
+        try:
+            self.profiles = load_all_profiles()
+        except Exception:
+            self.profiles = {
+                s: {
+                    "symbol": s,
+                    "name": c.name,
+                    "sector": c.industry,
+                    "products": [],
+                    "rivals": [],
+                    "substitutes": [],
+                }
+                for s, c in self.companies.items()
+            }
+        # Restrict graph to companies present in this sim
+        active_profiles = {
+            s: self.profiles[s] for s in self.companies if s in self.profiles
+        }
+        for s, c in self.companies.items():
+            if s not in active_profiles:
+                active_profiles[s] = {
+                    "symbol": s,
+                    "name": c.name,
+                    "sector": c.industry,
+                    "products": [],
+                    "rivals": [],
+                    "substitutes": [],
+                }
+        self.competition = CompetitionGraph(active_profiles)
+
         for sym, comp in self.companies.items():
             self.exchange.list_symbol(comp.symbol)
             if sym != comp.symbol:
                 self.companies[comp.symbol] = comp
+            if not getattr(comp, "style", None) and sym in self.profiles:
+                comp.style = self.profiles[sym].get("style", "cyclical")
             comp.apply_economy(self.economy)
 
         self.seed = seed
@@ -160,8 +208,22 @@ class Simulation:
         self.economic_interval = MINUTES_PER_DAY * 5
         self.sector_interval = MINUTES_PER_DAY * 4
         self.liquidity_interval = MINUTES_PER_DAY * 3
+        self.politics_interval = MINUTES_PER_DAY * 3
+        self.competition_interval = MINUTES_PER_DAY * 2
         self.event_retention_ticks = MINUTES_PER_DAY
         self.flow_update_interval = 60
+        self.news_sample_k = 4
+        self.social_sample_k = 4
+        # Corporate earnings windows: symbol -> absolute tick of next window center
+        self.earnings_windows = {}
+        self._init_earnings_windows()
+        # Macro calendar slots within each day (session minutes)
+        self.macro_slots = [
+            (30, "open_bias"),
+            (180, "midday"),
+            (300, "fomc"),
+        ]
+        self._fired_macro_slots = set()
 
         self.next_company_update = self.company_update_interval - 1
         self.next_sentiment_update = self.sentiment_update_interval
@@ -170,7 +232,10 @@ class Simulation:
         self.next_economic_event = random.randint(120, max(121, self.economic_interval))
         self.next_sector_event = random.randint(90, max(91, self.sector_interval))
         self.next_liquidity_event = random.randint(80, max(81, self.liquidity_interval))
+        self.next_politics_event = random.randint(100, max(101, self.politics_interval))
+        self.next_competition_event = random.randint(70, max(71, self.competition_interval))
         self.next_flow_update = self.flow_update_interval
+        self._liquidity_recover_pending = False
 
         self.recent_events = []
         self.event_history = []
@@ -195,12 +260,56 @@ class Simulation:
             s: {"bid": [], "ask": [], "mid": [], "last": [], "fv": [], "spread": []}
             for s in self.companies
         }
+        # Live desk: rotating pulse cursor + symbols touched since last publish
+        self._pulse_idx = 0
+        self._dirty_symbols = set()
+        self.live_seq = 0
 
     def _next_event_id(self):
         # Match former itertools.count() sequence: 0, 1, 2, ...
         n = self._event_seq
         self._event_seq += 1
         return n
+
+    def _init_earnings_windows(self):
+        self.earnings_windows = {}
+        symbols = list(self.companies.keys())
+        for i, sym in enumerate(symbols):
+            # Stagger windows across the run (~every 5–8 days per name)
+            center = random.randint(MINUTES_PER_DAY, max(MINUTES_PER_DAY + 1, self.total_minutes // 2))
+            center += (i * MINUTES_PER_DAY) // max(1, len(symbols) // 4)
+            self.earnings_windows[sym] = center
+
+    def _in_earnings_window(self, symbol, half_width=MINUTES_PER_DAY):
+        center = self.earnings_windows.get(symbol)
+        if center is None:
+            return False
+        return abs(self.current_tick - center) <= half_width
+
+    def _sample_companies(self, k):
+        companies = list(self.companies.values())
+        if not companies:
+            return []
+        k = min(k, len(companies))
+        # Bias toward names in earnings windows
+        weighted = []
+        for c in companies:
+            w = 3 if self._in_earnings_window(c.symbol) else 1
+            weighted.extend([c] * w)
+        picked = []
+        while len(picked) < k and weighted:
+            choice = random.choice(weighted)
+            if choice not in picked:
+                picked.append(choice)
+            # prevent infinite loop on tiny universes
+            if len(picked) >= len(companies):
+                break
+        return picked
+
+    def _profile_product(self, symbol):
+        profile = self.profiles.get(symbol) or {}
+        products = profile.get("products") or []
+        return random.choice(products) if products else None
 
     def _book(self, symbol=None):
         return self.exchange.get_book(symbol or self.primary_symbol)
@@ -245,10 +354,17 @@ class Simulation:
             if e.source == "sector":
                 if e.sector != company.industry:
                     continue
-            elif e.source == "liquidity":
+            elif e.source in ("liquidity", "economic"):
                 pass
-            elif e.source == "economic":
-                pass
+            elif e.source == "politics":
+                if e.symbol is not None and e.symbol != symbol:
+                    if e.sector and e.sector != company.industry:
+                        continue
+                    if e.sector is None and e.kind in ("antitrust_probe", "subsidy_grant"):
+                        continue
+                elif e.sector and e.symbol is None and e.sector != company.industry:
+                    # sector-tagged politics without a single symbol: show to that sector
+                    pass
             elif e.symbol is not None and e.symbol != symbol:
                 continue
             out.append(
@@ -360,6 +476,8 @@ class Simulation:
         self._company_for(symbol).update_market_stats(trade.price)
         self._update_breaker_ref(symbol, trade.price)
         self._maybe_halt(symbol, trade.price)
+        if self.live_mode:
+            self._dirty_symbols.add(symbol)
 
     def _update_breaker_ref(self, symbol, price):
         prev = self.breaker_ref.get(symbol, price)
@@ -538,9 +656,14 @@ class Simulation:
         self.next_economic_event = random.randint(120, max(121, self.economic_interval))
         self.next_sector_event = random.randint(90, max(91, self.sector_interval))
         self.next_liquidity_event = random.randint(80, max(81, self.liquidity_interval))
+        self.next_politics_event = random.randint(100, max(101, self.politics_interval))
+        self.next_competition_event = random.randint(70, max(71, self.competition_interval))
         self.next_flow_update = self.flow_update_interval
         self.liquidity_stress = 1.0
         self.liquidity_stress_until = -1
+        self._liquidity_recover_pending = False
+        self._fired_macro_slots = set()
+        self._init_earnings_windows()
 
         for trader in self.traders:
             first_tick = random.randint(0, 5)
@@ -553,18 +676,18 @@ class Simulation:
         cutoff = self.current_tick - self.event_retention_ticks
         self.recent_events = [e for e in self.recent_events if e.tick >= cutoff]
 
-    def _fire_market_event(self, event, company=None):
+    def _fire_market_event(self, event, company=None, rival_company=None):
         company = company or self.company
         if event.source == "news":
             apply_news_event(company, event)
         elif event.source == "social":
-            apply_social_event(company, event)
+            apply_social_event(company, event, economy=self.economy)
         elif event.source == "economic":
-            apply_economic_event(company, event)
-            if event.kind in ("rate_hike", "rate_cut", "inflation_spike"):
-                self.economy.apply_rate_shock(event.magnitude)
-                for c in self.companies.values():
-                    c.apply_economy(self.economy)
+            for c in self.companies.values():
+                apply_economic_event(c, event)
+            apply_economic_to_economy(self.economy, event)
+            for c in self.companies.values():
+                c.apply_economy(self.economy)
         elif event.source == "sector":
             for c in self.companies.values():
                 if c.industry == event.sector:
@@ -572,6 +695,37 @@ class Simulation:
         elif event.source == "liquidity":
             self.liquidity_stress = stress_multiplier_from_event(event)
             self.liquidity_stress_until = self.current_tick + duration_from_event(event)
+            if event.kind == "liquidity_dryup":
+                self._liquidity_recover_pending = True
+            elif event.kind in ("liquidity_flood", "liquidity_recover"):
+                self._liquidity_recover_pending = False
+        elif event.source == "politics":
+            apply_politics_to_economy(self.economy, event)
+            if event.symbol and event.symbol in self.companies:
+                apply_politics_event(self.companies[event.symbol], event)
+                # Peers in same sector get a milder echo
+                for c in self.companies.values():
+                    if c.symbol != event.symbol and c.industry == event.sector:
+                        mild = type(event)(
+                            tick=event.tick,
+                            kind=event.kind,
+                            magnitude=event.magnitude * 0.35,
+                            headline=event.headline,
+                            source=event.source,
+                            symbol=c.symbol,
+                            sector=event.sector,
+                        )
+                        apply_politics_event(c, mild)
+            else:
+                for c in self.companies.values():
+                    if event.sector is None or c.industry == event.sector:
+                        apply_politics_event(c, event)
+            for c in self.companies.values():
+                c.apply_economy(self.economy)
+        elif event.source == "competition":
+            apply_competition_event(company, event, role="primary")
+            if rival_company is not None:
+                apply_competition_event(rival_company, event, role="rival")
 
         self.recent_events.append(event)
         self.event_history.append(event)
@@ -713,9 +867,13 @@ class Simulation:
             self.next_flow_update += self.flow_update_interval
 
         while self.current_tick >= self.next_news_event:
-            for company in self.companies.values():
+            for company in self._sample_companies(self.news_sample_k):
                 event = generate_news_event(
-                    self.current_tick, company.name, symbol=company.symbol
+                    self.current_tick,
+                    company.name,
+                    symbol=company.symbol,
+                    product=self._profile_product(company.symbol),
+                    prefer_earnings=self._in_earnings_window(company.symbol),
                 )
                 self._fire_market_event(event, company)
             self.next_news_event += random.randint(
@@ -724,9 +882,12 @@ class Simulation:
             )
 
         while self.current_tick >= self.next_social_event:
-            for company in self.companies.values():
+            for company in self._sample_companies(self.social_sample_k):
                 event = generate_social_event(
-                    self.current_tick, company.name, symbol=company.symbol
+                    self.current_tick,
+                    company.name,
+                    symbol=company.symbol,
+                    product=self._profile_product(company.symbol),
                 )
                 self._fire_market_event(event, company)
             self.next_social_event += random.randint(
@@ -734,19 +895,21 @@ class Simulation:
                 self.social_interval * 2,
             )
 
+        # Macro calendar slots (day-relative) plus jittered economic interval
+        day = self.current_tick // MINUTES_PER_DAY
+        session_minute = self.current_tick % MINUTES_PER_DAY
+        for slot_min, slot_name in self.macro_slots:
+            key = (day, slot_name)
+            if key in self._fired_macro_slots:
+                continue
+            if session_minute >= slot_min:
+                event = generate_economic_event(self.current_tick, symbol=None, slot=slot_name)
+                self._fire_market_event(event)
+                self._fired_macro_slots.add(key)
+
         while self.current_tick >= self.next_economic_event:
             event = generate_economic_event(self.current_tick, symbol=None)
-            for company in self.companies.values():
-                apply_economic_event(company, event)
-            if event.kind in ("rate_hike", "rate_cut", "inflation_spike"):
-                self.economy.apply_rate_shock(event.magnitude)
-                for c in self.companies.values():
-                    c.apply_economy(self.economy)
-            self.recent_events.append(event)
-            self.event_history.append(event)
-            self._prune_recent_events()
-            if self.recorder is not None:
-                self.recorder.record_headline(event)
+            self._fire_market_event(event)
             self.next_economic_event += random.randint(
                 max(1, self.economic_interval // 2),
                 self.economic_interval * 2,
@@ -754,20 +917,75 @@ class Simulation:
 
         while self.current_tick >= self.next_sector_event:
             sectors = sorted({c.industry for c in self.companies.values()})
+            # Prefer underrepresented recent sectors lightly via random choice
             sector_name = random.choice(sectors)
             event = generate_sector_event(self.current_tick, sector_name)
             self._fire_market_event(event)
+            # Occasional cross-sector substitute pressure
+            if random.random() < 0.35:
+                pair = self.competition.pick_substitute_sectors()
+                if pair is not None:
+                    boost, pressure = pair
+                    if boost != sector_name:
+                        self._fire_market_event(
+                            generate_sector_event(self.current_tick, boost)
+                        )
+                    opposite = generate_sector_event(self.current_tick, pressure)
+                    # Flip to pressure if it came out positive
+                    if opposite.magnitude > 0:
+                        opposite.magnitude = -abs(opposite.magnitude)
+                        opposite.kind = "sector_slump"
+                        opposite.headline = f"{pressure} sector faced competitive pressure from {boost}"
+                    self._fire_market_event(opposite)
             self.next_sector_event += random.randint(
                 max(1, self.sector_interval // 2),
                 self.sector_interval * 2,
             )
 
         while self.current_tick >= self.next_liquidity_event:
-            event = generate_liquidity_event(self.current_tick)
+            event = generate_liquidity_event(
+                self.current_tick, prefer_recover=self._liquidity_recover_pending
+            )
             self._fire_market_event(event)
             self.next_liquidity_event += random.randint(
                 max(1, self.liquidity_interval // 2),
                 self.liquidity_interval * 2,
+            )
+
+        while self.current_tick >= self.next_politics_event:
+            target = random.choice(list(self.companies.values())) if random.random() < 0.45 else None
+            event = generate_politics_event(
+                self.current_tick,
+                company=target,
+                sector=target.industry if target else None,
+            )
+            self._fire_market_event(event, target)
+            self.next_politics_event += random.randint(
+                max(1, self.politics_interval // 2),
+                self.politics_interval * 2,
+            )
+
+        while self.current_tick >= self.next_competition_event:
+            pair = self.competition.pick_rival_pair()
+            if pair is not None:
+                a, b = pair
+                if a in self.companies and b in self.companies:
+                    event, rival_sym = generate_competition_event(
+                        self.current_tick,
+                        self.companies[a].name,
+                        self.companies[b].name,
+                        a,
+                        b,
+                        product=self._profile_product(a),
+                    )
+                    self._fire_market_event(
+                        event,
+                        self.companies[a],
+                        rival_company=self.companies.get(rival_sym),
+                    )
+            self.next_competition_event += random.randint(
+                max(1, self.competition_interval // 2),
+                self.competition_interval * 2,
             )
 
         self._current_liquidity_stress()
@@ -899,6 +1117,78 @@ class Simulation:
         self.total_minutes = SimClock.total_minutes(self.days)
         self.ticks = self.total_minutes
         return self
+
+    def drain_dirty_symbols(self):
+        dirty = set(self._dirty_symbols)
+        self._dirty_symbols.clear()
+        return dirty
+
+    def live_pulse(self, max_traders=48):
+        """Intra-minute agent activity for the live desk (does not advance sim minutes).
+
+        Keeps BBO/tape moving every wall-clock second while the economic clock
+        remains 1 tick = 1 trading minute.
+        """
+        if not self.live_mode:
+            return set()
+        if not self._started:
+            self.start()
+        if self._finished:
+            return set()
+
+        traders = self.traders
+        n = len(traders)
+        if n == 0:
+            return set()
+
+        self.live_seq += 1
+        acted = 0
+        i = self._pulse_idx % n
+        # Prefer refreshing a few MMs each pulse so books stay tight
+        mm_budget = max(8, max_traders // 4)
+        mm_done = 0
+
+        scanned = 0
+        while scanned < n and acted < max_traders:
+            trader = traders[i]
+            i = (i + 1) % n
+            scanned += 1
+            is_mm = isinstance(trader, MarketMaker)
+            if is_mm:
+                if mm_done >= mm_budget and acted > 0:
+                    continue
+            symbol = getattr(trader, "symbol", self.primary_symbol)
+            if self._is_halted(symbol):
+                continue
+
+            if is_mm:
+                # Allow requote within the same sim minute for live feel
+                trader.last_quote_tick = self.current_tick - trader.quote_interval
+                cancelled = self.exchange.cancel_trader_orders(trader.trader_id, symbol=symbol)
+                for order in cancelled:
+                    self._refund_order(order)
+                mm_done += 1
+
+            market_state = self.build_market_state(symbol, trader=trader)
+            actions = trader.decide_action(market_state)
+            if actions is None:
+                continue
+            if not isinstance(actions, list):
+                actions = [actions]
+            for action in actions:
+                self.submit_action(trader, action, self.current_tick)
+            self._dirty_symbols.add(symbol)
+            acted += 1
+
+        self._pulse_idx = i
+        expired = self.exchange.cancel_expired_orders(self.current_tick)
+        for order in expired:
+            self._refund_order(order)
+            sym = getattr(order, "symbol", None)
+            if sym:
+                self._dirty_symbols.add(sym)
+
+        return set(self._dirty_symbols)
 
     def advance_to(self, tick):
         """Process all queued events with ``event.tick <= tick`` (and within horizon).
@@ -1043,6 +1333,11 @@ class Simulation:
         self.next_economic_event = random.randint(120, max(121, self.economic_interval))
         self.next_sector_event = random.randint(90, max(91, self.sector_interval))
         self.next_liquidity_event = random.randint(80, max(81, self.liquidity_interval))
+        self.next_politics_event = random.randint(100, max(101, self.politics_interval))
+        self.next_competition_event = random.randint(70, max(71, self.competition_interval))
         self.next_flow_update = self.flow_update_interval
         self.liquidity_stress = 1.0
         self.liquidity_stress_until = -1
+        self._liquidity_recover_pending = False
+        self._fired_macro_slots = set()
+        self._init_earnings_windows()

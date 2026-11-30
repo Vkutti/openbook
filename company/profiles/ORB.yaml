@@ -1,0 +1,26 @@
+symbol: ORB
+name: Orbit Retail
+sector: Consumer
+style: cyclical
+tagline: Omnichannel retail for apparel and home goods.
+writeup: Orbit Retail operates stores and e-commerce for apparel and home categories. Traffic tracks consumer
+  confidence and promotions. Inventory risk and digital competitors pressure margins.
+products:
+- Orbit Home
+- StreetWear Co
+- Orbit App
+rivals:
+- RTL
+- BRD
+- LUX
+substitutes: []
+cash: 7000000
+debt: 1800000
+earnings: 550000
+revenue: 3200000
+book: 6500000
+shares: 1000000
+dividend_yield: 0.5
+headline_aliases:
+- Orbit Retail
+- StreetWear Co

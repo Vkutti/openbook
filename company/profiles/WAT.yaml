@@ -1,0 +1,26 @@
+symbol: WAT
+name: Cascade Water
+sector: Utilities
+style: defensive
+tagline: Regulated water and wastewater utilities.
+writeup: Cascade Water provides municipal water and wastewater services. Volumes are stable; rate cases
+  and drought restrictions matter. Aging infrastructure CapEx is both burden and opportunity.
+products:
+- Cascade Tap
+- ReusePlant
+- LeakSense
+rivals:
+- VLT
+- PWR
+- GRD
+substitutes: []
+cash: 8400000
+debt: 3000000
+earnings: 540000
+revenue: 2400000
+book: 7200000
+shares: 1000000
+dividend_yield: 0.6
+headline_aliases:
+- Cascade Water
+- LeakSense

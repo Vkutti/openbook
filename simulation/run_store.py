@@ -64,9 +64,14 @@ def iter_events(run_id, runs_dir=None, from_tick=None, to_tick=None):
         if start_offset:
             f.seek(start_offset)
         for line in f:
-            if not line.strip():
+            raw = line.strip()
+            if not raw:
                 continue
-            event = json.loads(line)
+            try:
+                event = json.loads(raw)
+            except json.JSONDecodeError:
+                # Tolerate truncated/corrupt trailing lines from abrupt worker stops
+                continue
             tick = event["tick"]
             if from_tick is not None and tick < from_tick:
                 continue
@@ -132,6 +137,8 @@ def snapshot_at(run_id, tick, runs_dir=None, tape_limit=50, headline_limit=20):
                     "sentiment": event.get("sentiment", 0.0),
                     "sector": event.get("sector"),
                     "time_label": event.get("time_label"),
+                    "live_seq": event.get("live_seq"),
+                    "wall_ts": event.get("wall_ts"),
                 }
             )
             if event.get("flow_multiplier") is not None:
@@ -242,6 +249,8 @@ def series_for_symbol(run_id, symbol, runs_dir=None, to_tick=None):
                     "best_bid": event.get("best_bid"),
                     "best_ask": event.get("best_ask"),
                     "time_label": event.get("time_label"),
+                    "wall_ts": event.get("wall_ts"),
+                    "live_seq": event.get("live_seq"),
                 }
             )
         elif et == "auction" and event.get("symbol") == symbol:

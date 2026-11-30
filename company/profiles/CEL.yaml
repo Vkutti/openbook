@@ -1,0 +1,27 @@
+symbol: CEL
+name: Cellora Biosciences
+sector: Biotech
+style: growth
+tagline: Cell therapy manufacturing and CAR-T platforms.
+writeup: Cellora builds autologous cell therapies and contract manufacturing capacity. Capacity utilization
+  and clinical wins drive the story. Manufacturing yields and reimbursement are key risks.
+products:
+- CAR-Cel
+- CellFoundry
+- Apheresis Kit
+rivals:
+- NVA
+- GEN
+- RNA
+substitutes:
+- MED
+cash: 6200000
+debt: 1250000
+earnings: 380000
+revenue: 2100000
+book: 5100000
+shares: 1000000
+dividend_yield: 0.1
+headline_aliases:
+- Cellora
+- CAR-Cel

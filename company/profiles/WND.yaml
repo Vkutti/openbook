@@ -1,0 +1,28 @@
+symbol: WND
+name: Windmere Renewables
+sector: Energy
+style: growth
+tagline: Utility-scale wind and storage development.
+writeup: Windmere develops and operates wind farms with growing battery storage. Policy incentives and
+  interconnection queues shape the backlog. Interest rates and turbine supply are swing factors.
+products:
+- Windmere Farm
+- StorageCell
+- GridSync
+rivals:
+- CRU
+- OIL
+- GAS
+substitutes:
+- GRD
+- PWR
+cash: 8500000
+debt: 3500000
+earnings: 500000
+revenue: 2700000
+book: 7000000
+shares: 1000000
+dividend_yield: 0.2
+headline_aliases:
+- Windmere
+- StorageCell

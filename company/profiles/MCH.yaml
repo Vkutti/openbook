@@ -1,0 +1,27 @@
+symbol: MCH
+name: Machina Automation
+sector: Industrial
+style: growth
+tagline: Factory robotics and industrial automation software.
+writeup: Machina Automation sells robots and control software that modernize production lines. Backlogs
+  build when labor is scarce. Customer CapEx pauses are the main cyclical risk.
+products:
+- Machina Arm
+- CellPilot
+- VisionKit
+rivals:
+- FRG
+- LOG
+- AER
+substitutes:
+- ABC
+cash: 8000000
+debt: 2000000
+earnings: 600000
+revenue: 2800000
+book: 6900000
+shares: 1000000
+dividend_yield: 0.2
+headline_aliases:
+- Machina
+- CellPilot

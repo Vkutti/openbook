@@ -1,0 +1,27 @@
+symbol: OIL
+name: Orbit Petroleum
+sector: Energy
+style: value
+tagline: Integrated refining and fuel marketing.
+writeup: Orbit Petroleum runs refining, logistics, and retail fuel. Crack spreads and utilization drive
+  earnings. Environmental liabilities and demand destruction from EVs are longer-term risks.
+products:
+- Orbit Fuels
+- RefineMax
+- Station+
+rivals:
+- CRU
+- WND
+- GAS
+substitutes:
+- VLT
+cash: 11000000
+debt: 4500000
+earnings: 850000
+revenue: 4800000
+book: 9000000
+shares: 1000000
+dividend_yield: 0.65
+headline_aliases:
+- Orbit Petroleum
+- RefineMax

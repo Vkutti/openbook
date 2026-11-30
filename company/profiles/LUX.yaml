@@ -1,0 +1,26 @@
+symbol: LUX
+name: Lumen Luxury
+sector: Consumer
+style: growth
+tagline: Premium accessories and lifestyle retail.
+writeup: Lumen Luxury designs premium accessories with a direct-to-consumer channel. Brand heat drives
+  ASP, but fashion cycles can reverse quickly. China travel demand and FX matter for growth.
+products:
+- Lumen Leather
+- Atelier Line
+- Lumen Studio
+rivals:
+- ORB
+- RTL
+- BRD
+substitutes: []
+cash: 6900000
+debt: 1500000
+earnings: 520000
+revenue: 2500000
+book: 6000000
+shares: 1000000
+dividend_yield: 0.25
+headline_aliases:
+- Lumen Luxury
+- Atelier Line

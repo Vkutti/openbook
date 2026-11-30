@@ -13,6 +13,7 @@ web clients — the API tails the file.
 
 from __future__ import annotations
 
+import time as time_mod
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
@@ -57,8 +58,10 @@ class LiveRunner:
         runs_dir=None,
         recorder: LiveDayRecorder | None = None,
         auto_record: bool = True,
-        checkpoint_every_minutes: int = 5,
+        checkpoint_every_minutes: int = 30,
         auto_restore: bool = True,
+        pulse_traders: int = 48,
+        full_book_every_sec: float = 5.0,
     ):
         if session_mode not in ("nyse", "always_open"):
             raise ValueError("session_mode must be 'nyse' or 'always_open'")
@@ -77,8 +80,11 @@ class LiveRunner:
         self.runs_dir = runs_dir
         self.auto_record = auto_record
         self.recorder = recorder
+        # Large universes: checkpoint less often (pickle of 1k+ agents is expensive)
         self.checkpoint_every_minutes = max(1, int(checkpoint_every_minutes))
         self.auto_restore = auto_restore
+        self.pulse_traders = max(8, int(pulse_traders))
+        self.full_book_every_sec = max(1.0, float(full_book_every_sec))
         self._epoch: Optional[datetime] = None
         self._last_status: Optional[RunnerStatus] = None
         self._last_phase: Optional[SessionPhase] = None
@@ -86,6 +92,9 @@ class LiveRunner:
         self._last_flushed_tick = -1
         self._last_checkpoint_tick = -1
         self._restored = False
+        self._last_full_book_wall = 0.0
+        self._last_meta_flush_wall = 0.0
+        self._book_rotate_idx = 0
 
         self.simulation.live_mode = True
         if self.recorder is not None:
@@ -102,15 +111,18 @@ class LiveRunner:
             return
         if self.recorder is not None and not self.recorder._closed:
             self.recorder.finalize()
-        trader_types = {
-            str(t.trader_id): type(t).__name__ for t in self.simulation.traders
-        }
+        # Slim public meta: counts only (not 1k UUID→type pairs)
+        type_counts = {}
+        for t in self.simulation.traders:
+            name = type(t).__name__
+            type_counts[name] = type_counts.get(name, 0) + 1
         self.recorder = LiveDayRecorder(
             trading_date=date_str,
             symbols=list(self.simulation.companies.keys()),
             runs_dir=self.runs_dir,
             session_mode=self.session_mode,
-            trader_types=trader_types,
+            trader_types=type_counts,
+            trader_count=len(self.simulation.traders),
         )
         self.simulation.recorder = self.recorder
         self._day_summary_written = False
@@ -206,12 +218,42 @@ class LiveRunner:
         )
         self._last_phase = phase
 
-    def _emit_books(self, tick: int, force: bool = False):
+    def _emit_books(self, tick: int, force: bool = False, symbols=None):
         if self.recorder is None:
             return
-        for symbol in self.simulation.companies:
+        if symbols is None:
+            symbols = list(self.simulation.companies)
+        live_seq = getattr(self.simulation, "live_seq", 0)
+        for symbol in symbols:
             state = self.simulation.build_market_state(symbol)
-            self.recorder.record_book(tick, symbol, state, force=force)
+            self.recorder.record_book(
+                tick, symbol, state, force=force, live_seq=live_seq
+            )
+
+    def _publish_live_books(self, tick: int, dirty: set, force_all: bool = False):
+        """1Hz dirty publishes + periodic full refresh (avoids 32× rebuild every poll)."""
+        if self.recorder is None:
+            return
+        now = time_mod.monotonic()
+        symbols = list(self.simulation.companies.keys())
+        if force_all or (now - self._last_full_book_wall) >= self.full_book_every_sec:
+            self._emit_books(tick, force=False, symbols=symbols)
+            self._last_full_book_wall = now
+            self.simulation.drain_dirty_symbols()
+            return
+
+        # Always refresh dirty names; rotate a few cold names so Overview stays warm
+        rotate_n = min(4, len(symbols))
+        cold = []
+        if symbols:
+            start = self._book_rotate_idx % len(symbols)
+            for k in range(rotate_n):
+                cold.append(symbols[(start + k) % len(symbols)])
+            self._book_rotate_idx = (start + rotate_n) % len(symbols)
+        publish = set(dirty) | set(cold)
+        if publish:
+            self._emit_books(tick, force=False, symbols=sorted(publish))
+        self.simulation.drain_dirty_symbols()
 
     def _maybe_day_summary(self, phase: SessionPhase, tick: int):
         """Prefer Simulation._end_of_day summaries; only emit a stub if none yet."""
@@ -276,15 +318,33 @@ class LiveRunner:
         )
         self._emit_session_if_changed(phase, tick_for_events or 0)
 
+        # Intra-minute pulse: keep tape/BBO moving every wall second while
+        # sim minutes stay wall-clock aligned (Bloomberg-style live feed).
+        dirty = set()
+        if (
+            target is not None
+            and phase == SessionPhase.CONTINUOUS
+            and not catching_up
+        ):
+            dirty = self.simulation.live_pulse(max_traders=self.pulse_traders)
+
         if target is not None and self.recorder is not None:
-            # Throttled book during real-time; force one snapshot after catch-up
-            force_book = catching_up or self.simulation.current_tick != prev_tick
-            self._emit_books(self.simulation.current_tick, force=force_book and catching_up)
-            if not catching_up:
-                self._emit_books(self.simulation.current_tick, force=False)
-            if self.simulation.current_tick != self._last_flushed_tick:
+            if catching_up:
+                self._emit_books(self.simulation.current_tick, force=True)
+                self.simulation.drain_dirty_symbols()
+            else:
+                self._publish_live_books(
+                    self.simulation.current_tick,
+                    dirty,
+                    force_all=(self.simulation.current_tick != prev_tick),
+                )
+            # Soft-flush every poll (tailer sees trades/books); meta/index ~1Hz
+            self.recorder.soft_flush()
+            now_mono = time_mod.monotonic()
+            if (now_mono - self._last_meta_flush_wall) >= 1.0:
                 self.recorder.flush_tick()
-                self._last_flushed_tick = self.simulation.current_tick
+                self._last_meta_flush_wall = now_mono
+            self._last_flushed_tick = self.simulation.current_tick
             # Periodic intraday checkpoint (and after catch-up lands)
             self._maybe_checkpoint(force=catching_up and self.simulation.current_tick > 0)
 

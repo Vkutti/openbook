@@ -1,0 +1,28 @@
+symbol: VLT
+name: Volt Utilities
+sector: Utilities
+style: defensive
+tagline: Regulated electric utility serving multi-state territories.
+writeup: Volt Utilities generates and distributes power under regulated returns. Rate cases and storm
+  spend drive earnings. Clean-energy mandates raise CapEx but can expand the rate base.
+products:
+- Volt Power
+- SmartMeter Grid
+- StormReady
+rivals:
+- PWR
+- WAT
+- GRD
+substitutes:
+- CRU
+- OIL
+cash: 9000000
+debt: 3500000
+earnings: 600000
+revenue: 2800000
+book: 7500000
+shares: 1000000
+dividend_yield: 0.5
+headline_aliases:
+- Volt Utilities
+- SmartMeter Grid

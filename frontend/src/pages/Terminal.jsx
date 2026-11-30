@@ -11,6 +11,7 @@ import Headlines from '../components/Headlines'
 import AgentRadar from '../components/AgentRadar'
 import Scrubber from '../components/Scrubber'
 import DaySummaryCard from '../components/DaySummaryCard'
+import { getLiveEconomy } from '../api/client'
 import { fmtPct, fmtPrice, tickToLabel } from '../lib/format'
 import '../styles/terminal.css'
 
@@ -18,9 +19,28 @@ export default function Terminal() {
   const [searchParams] = useSearchParams()
   const preferred = searchParams.get('symbol')
   const [mode, setMode] = useState('live')
+  const [economy, setEconomy] = useState(null)
   const session = useSession()
   const live = useLive(mode === 'live' && session.isOpen)
   const archive = useArchive(mode === 'archive')
+
+  useEffect(() => {
+    let cancelled = false
+    async function refreshEconomy() {
+      try {
+        const res = await getLiveEconomy()
+        if (!cancelled) setEconomy(res?.economy || null)
+      } catch {
+        if (!cancelled) setEconomy(null)
+      }
+    }
+    refreshEconomy()
+    const id = setInterval(refreshEconomy, 15000)
+    return () => {
+      cancelled = true
+      clearInterval(id)
+    }
+  }, [])
 
   const closedDayId = session.latestDay?.run_id || null
   const dayReplay = useDayReplay(mode === 'live' && session.isClosed ? closedDayId : null, {
@@ -153,6 +173,12 @@ export default function Terminal() {
             </span>
             {stress > 1.05 && (
               <span className="pill pill-warn">LIQUIDITY STRESS {stress.toFixed(2)}x</span>
+            )}
+            {economy?.regime_label && (
+              <span className="pill mono">
+                {String(economy.regime_label).replaceAll('_', ' ')}
+                {economy.flow_multiplier != null ? ` · flow ${Number(economy.flow_multiplier).toFixed(2)}x` : ''}
+              </span>
             )}
             {isLiveOpen && (
               <span className="pill mono">

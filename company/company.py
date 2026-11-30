@@ -115,6 +115,29 @@ class Company:
         rate_gap = economy.risk_free_rate - economy.base_rate
         target_pe = self.base_pe_ratio * max(0.7, 1.0 - 4.0 * rate_gap)
         self.pe_ratio += 0.25 * (target_pe - self.pe_ratio)
+
+        # Style / sector demand channel from public macro scalars
+        style = getattr(self, "style", None) or "cyclical"
+        gdp_gap = getattr(economy, "gdp_growth", 0.02) - 0.02
+        conf_gap = getattr(economy, "consumer_confidence", 0.55) - 0.55
+        if style == "cyclical":
+            sens = 1.0
+        elif style == "growth":
+            sens = 0.7
+        elif style == "value":
+            sens = 0.5
+        else:  # defensive
+            sens = 0.25
+        if self.industry in ("Utilities", "Healthcare"):
+            sens *= 0.6
+        elif self.industry in ("Consumer", "Industrial", "Energy"):
+            sens *= 1.15
+
+        growth_nudge = (gdp_gap * 0.4 + conf_gap * 0.15) * sens
+        self.expected_revenue_growth += 0.2 * (
+            self.base_expected_revenue_growth + growth_nudge - self.expected_revenue_growth
+        )
+        self.expected_revenue_growth = max(-0.05, min(0.15, self.expected_revenue_growth))
         self.update_fundamental_value()
 
 

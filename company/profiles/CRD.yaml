@@ -1,0 +1,26 @@
+symbol: CRD
+name: Credora Payments
+sector: Finance
+style: growth
+tagline: Merchant acquiring and digital payments rails.
+writeup: Credora Payments processes card and account-to-account payments for online and SMB merchants.
+  Volume tracks consumer spend. Competitive take-rate pressure and fraud costs are central risks.
+products:
+- PayRail
+- CheckoutOS
+- FraudLens
+rivals:
+- NBK
+- ARX
+- PIV
+substitutes: []
+cash: 9200000
+debt: 2400000
+earnings: 700000
+revenue: 3000000
+book: 7100000
+shares: 1000000
+dividend_yield: 0.25
+headline_aliases:
+- Credora
+- PayRail

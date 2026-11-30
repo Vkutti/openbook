@@ -1,0 +1,26 @@
+symbol: CAR
+name: Cardia Diagnostics
+sector: Healthcare
+style: cyclical
+tagline: Cardiac imaging and point-of-care diagnostic tools.
+writeup: Cardia Diagnostics sells imaging systems and consumables for cardiology practices. Procedure
+  rebound cycles lift volumes; recessions delay equipment buys. Reimbursement cuts are a structural risk.
+products:
+- EchoFlow
+- TroponinGo
+- Cardia Cloud
+rivals:
+- HLX
+- MED
+- VIT
+substitutes: []
+cash: 7400000
+debt: 1400000
+earnings: 580000
+revenue: 2600000
+book: 6400000
+shares: 1000000
+dividend_yield: 0.3
+headline_aliases:
+- Cardia
+- EchoFlow

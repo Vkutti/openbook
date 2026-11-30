@@ -10,6 +10,15 @@ import { tickToLabel } from '../../lib/format'
 import EmptyState from '../ui/EmptyState'
 import Skeleton from '../ui/Skeleton'
 
+function formatAxisTime(t, live) {
+  if (live) {
+    const d = new Date(Number(t) * 1000)
+    if (Number.isNaN(d.getTime())) return String(t)
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  }
+  return tickToLabel(t)
+}
+
 export default function ActivityChart({ points = [], loading, error }) {
   const containerRef = useRef(null)
   const chartRef = useRef(null)
@@ -29,7 +38,7 @@ export default function ActivityChart({ points = [], loading, error }) {
         fontSize: 11,
       },
       localization: {
-        timeFormatter: (t) => tickToLabel(t),
+        timeFormatter: (t) => formatAxisTime(t, chartRef.current?._obLive),
         priceFormatter: (p) => p.toFixed(2),
       },
       grid: {
@@ -56,7 +65,7 @@ export default function ActivityChart({ points = [], loading, error }) {
           .trim(),
         timeVisible: true,
         secondsVisible: false,
-        tickMarkFormatter: (t) => tickToLabel(t),
+        tickMarkFormatter: (t) => formatAxisTime(t, chartRef.current?._obLive),
       },
       crosshair: {
         mode: CrosshairMode.Magnet,
@@ -117,12 +126,23 @@ export default function ActivityChart({ points = [], loading, error }) {
 
   useEffect(() => {
     if (!seriesRef.current) return
+    const live = points.some((p) => Number(p.tick) > 1e9)
+    if (chartRef.current) {
+      chartRef.current._obLive = live
+      chartRef.current.timeScale().applyOptions({ secondsVisible: live })
+    }
     const data = []
-    let last = -1
+    let last = -Infinity
     for (const p of points) {
-      if (p.tick <= last || p.value == null) continue
-      data.push({ time: p.tick, value: Number(p.value) })
-      last = p.tick
+      if (p.value == null) continue
+      const t = Number(p.tick)
+      if (t < last) continue
+      if (t === last && data.length) {
+        data[data.length - 1] = { time: t, value: Number(p.value) }
+        continue
+      }
+      data.push({ time: t, value: Number(p.value) })
+      last = t
     }
     seriesRef.current.setData(data)
     chartRef.current?.timeScale().fitContent()

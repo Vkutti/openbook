@@ -20,7 +20,7 @@ export default function TopNav({
   const matches = useMemo(() => {
     const q = query.trim().toUpperCase()
     if (!q) return []
-    return symbols.filter((s) => s.includes(q)).slice(0, 8)
+    return symbols.filter((s) => s.includes(q)).slice(0, 32)
   }, [query, symbols])
 
   const sessionTone = session?.is_open ? 'open' : 'closed'

@@ -45,6 +45,14 @@ def test_social_templates_are_sign_balanced():
     assert bull == bear
 
 
+def test_politics_templates_are_sign_balanced():
+    from company.politics_event import POLITICS_TEMPLATES
+
+    bull = sum(1 for t in POLITICS_TEMPLATES if t[1] > 0)
+    bear = sum(1 for t in POLITICS_TEMPLATES if t[2] < 0)
+    assert bull == bear
+
+
 def _mean_template_midpoint(templates):
     return sum((lo + hi) / 2 for _, lo, hi, _ in templates) / len(templates)
 

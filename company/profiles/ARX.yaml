@@ -1,0 +1,26 @@
+symbol: ARX
+name: Apex Risk Partners
+sector: Finance
+style: cyclical
+tagline: Specialty insurance and reinsurance underwriting.
+writeup: Apex Risk Partners underwrites specialty P&C and mid-market reinsurance. Pricing hardens after
+  catastrophe years and softens in quiet markets. Catastrophe losses and reserve adequacy dominate risk.
+products:
+- MarineCover
+- CyberShield
+- Treaty Desk
+rivals:
+- NBK
+- PIV
+- CRD
+substitutes: []
+cash: 10500000
+debt: 3200000
+earnings: 820000
+revenue: 3500000
+book: 8200000
+shares: 1000000
+dividend_yield: 0.55
+headline_aliases:
+- Apex Risk
+- CyberShield

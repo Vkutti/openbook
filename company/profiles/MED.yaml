@@ -1,0 +1,26 @@
+symbol: MED
+name: Medora Devices
+sector: Healthcare
+style: growth
+tagline: Surgical devices and hospital capital equipment.
+writeup: Medora Devices designs implantable and procedural devices sold through hospital GPOs. Adoption
+  tracks procedure volumes and capital budgets. FDA timing and hospital CapEx freezes are risks.
+products:
+- SutureX
+- PulseValve
+- OR Hub
+rivals:
+- HLX
+- VIT
+- CAR
+substitutes: []
+cash: 7800000
+debt: 1600000
+earnings: 650000
+revenue: 2800000
+book: 6800000
+shares: 1000000
+dividend_yield: 0.35
+headline_aliases:
+- Medora
+- PulseValve

@@ -25,16 +25,17 @@ def generate_sector_event(tick, sector_name):
 
 
 def apply_sector_event(company, event):
+    # Slightly stronger co-movement so 4 names in a sector visibly move together
     before = company.fundamental_value
-    impact = max(0.97, min(1.03, 1.0 + event.magnitude * 0.6))
+    impact = max(0.96, min(1.04, 1.0 + event.magnitude * 0.75))
     company.earnings *= impact
-    company.expected_revenue_growth += event.magnitude * 0.015
+    company.expected_revenue_growth += event.magnitude * 0.02
     company.expected_revenue_growth = max(-0.05, min(0.15, company.expected_revenue_growth))
     company.update_fundamental_value()
     if before > 0:
         ratio = company.fundamental_value / before
-        if ratio > 1.03:
-            company.fundamental_value = before * 1.03
-        elif ratio < 0.97:
-            company.fundamental_value = before * 0.97
-    company.sentiment.set(company.sentiment.value + event.magnitude * 0.35)
+        if ratio > 1.04:
+            company.fundamental_value = before * 1.04
+        elif ratio < 0.96:
+            company.fundamental_value = before * 0.96
+    company.sentiment.set(company.sentiment.value + event.magnitude * 0.4)

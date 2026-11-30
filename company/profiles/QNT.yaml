@@ -1,0 +1,27 @@
+symbol: QNT
+name: Quantum Systems
+sector: Technology
+style: growth
+tagline: AI chips and acceleration stacks for data centers.
+writeup: 'Quantum Systems designs inference accelerators and software toolchains for AI workloads. Growth
+  tracks capex cycles at hyperscalers and model labs. Risks: product cycles, customer concentration, and
+  rapid architectural shifts.'
+products:
+- Q-Core
+- InferStack
+- Lattice SDK
+rivals:
+- ABC
+- CLD
+- NET
+substitutes: []
+cash: 9500000
+debt: 1800000
+earnings: 850000
+revenue: 3100000
+book: 7200000
+shares: 1000000
+dividend_yield: 0.2
+headline_aliases:
+- Quantum Systems
+- Q-Core

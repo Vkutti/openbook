@@ -1,0 +1,26 @@
+symbol: NET
+name: Nexus Networks
+sector: Technology
+style: value
+tagline: Enterprise networking, security appliances, and SD-WAN.
+writeup: Nexus Networks supplies campus and edge networking gear with an expanding security franchise.
+  Customers refresh on multi-year cycles. Risks include delayed enterprise upgrades and open-source alternatives.
+products:
+- EdgeGuard
+- FabricOS
+- SecureWAN
+rivals:
+- ABC
+- QNT
+- CLD
+substitutes: []
+cash: 8800000
+debt: 2100000
+earnings: 780000
+revenue: 2900000
+book: 7000000
+shares: 1000000
+dividend_yield: 0.6
+headline_aliases:
+- Nexus Networks
+- EdgeGuard

@@ -1,0 +1,27 @@
+symbol: VIT
+name: Vitalis Pharma
+sector: Healthcare
+style: value
+tagline: Branded and generic specialty pharmaceuticals.
+writeup: Vitalis Pharma commercializes specialty and complex generics. Cash flows are durable but patent
+  cliffs and payer negotiations compress margins. Pipeline execution is the swing factor.
+products:
+- VitaDose
+- Immunex-G
+- PainAway XR
+rivals:
+- HLX
+- MED
+- CAR
+substitutes:
+- NVA
+cash: 8600000
+debt: 2000000
+earnings: 720000
+revenue: 3200000
+book: 7400000
+shares: 1000000
+dividend_yield: 0.55
+headline_aliases:
+- Vitalis
+- VitaDose

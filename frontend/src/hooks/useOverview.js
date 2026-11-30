@@ -84,7 +84,13 @@ export function useOverview(pollMs = 2000) {
     const totalVolume = volumes.reduce((a, b) => a + b, 0)
     const trades = strategies.reduce((a, s) => a + Number(s.trades || 0), 0)
     const agents = strategies.length
-    const participants = Object.keys(live?.day?.trader_types || session?.latest_day?.trader_types || {}).length
+    const types = live?.day?.trader_types || session?.latest_day?.trader_types || {}
+    const participants =
+      live?.day?.trader_count ||
+      session?.latest_day?.trader_count ||
+      (types && typeof Object.values(types)[0] === 'number'
+        ? Object.values(types).reduce((a, b) => a + b, 0)
+        : Object.keys(types).length)
     const activeInstruments = symbols.filter((s) => bookPrice(books[s]) != null).length
     return {
       totalVolume,
@@ -125,15 +131,24 @@ export function useOverview(pollMs = 2000) {
 
   const compositeSeries = useMemo(() => {
     // Equal-weight mid composite across listed symbols (real series only).
+    // Prefer wall_ts so live pulse points don't collapse onto the same sim tick.
+    const bucketKey = (p) => {
+      if (p.wall_ts != null && Number(p.wall_ts) > 1e9) {
+        return Math.floor(Number(p.wall_ts))
+      }
+      if (p.live_seq != null) return Number(p.tick) * 1_000_000 + Number(p.live_seq)
+      return Number(p.tick)
+    }
     const tickMap = new Map()
     for (const sym of symbols) {
       for (const p of seriesBySymbol[sym]?.points || []) {
         const px = p.mid ?? p.last
         if (px == null) continue
-        const bucket = tickMap.get(p.tick) || { tick: p.tick, sum: 0, n: 0 }
+        const key = bucketKey(p)
+        const bucket = tickMap.get(key) || { tick: key, sum: 0, n: 0 }
         bucket.sum += Number(px)
         bucket.n += 1
-        tickMap.set(p.tick, bucket)
+        tickMap.set(key, bucket)
       }
     }
     let points = [...tickMap.values()]

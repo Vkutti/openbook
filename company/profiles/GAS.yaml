@@ -1,0 +1,27 @@
+symbol: GAS
+name: Gulfstream LNG
+sector: Energy
+style: cyclical
+tagline: Liquefied natural gas export and midstream.
+writeup: Gulfstream LNG liquefies and ships natural gas under long-term offtake contracts. Spot cargoes
+  add cyclical upside. Geopolitics, shipping rates, and feedgas costs dominate risk.
+products:
+- Gulf LNG
+- CryoShip
+- FeedGas Hub
+rivals:
+- CRU
+- OIL
+- WND
+substitutes:
+- VLT
+cash: 9700000
+debt: 4200000
+earnings: 780000
+revenue: 4100000
+book: 8200000
+shares: 1000000
+dividend_yield: 0.5
+headline_aliases:
+- Gulfstream LNG
+- CryoShip

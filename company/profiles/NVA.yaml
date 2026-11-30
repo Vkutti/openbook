@@ -1,0 +1,27 @@
+symbol: NVA
+name: Nova Biotech
+sector: Biotech
+style: growth
+tagline: Clinical-stage therapeutics focused on oncology.
+writeup: Nova Biotech develops oncology candidates with a late-stage pipeline. Binary trial readouts drive
+  valuation swings. Financing needs and trial failures are primary risks.
+products:
+- Nova-121
+- OncoProbe
+- TrialHub
+rivals:
+- GEN
+- RNA
+- CEL
+substitutes:
+- VIT
+cash: 6000000
+debt: 1200000
+earnings: 400000
+revenue: 2200000
+book: 5000000
+shares: 1000000
+dividend_yield: 0.5
+headline_aliases:
+- Nova Biotech
+- Nova-121

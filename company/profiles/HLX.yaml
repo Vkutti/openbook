@@ -1,0 +1,26 @@
+symbol: HLX
+name: Helix Health
+sector: Healthcare
+style: defensive
+tagline: Hospital systems, diagnostics, and care delivery networks.
+writeup: Helix Health operates regional hospitals and outpatient diagnostics. Volumes are relatively stable
+  but reimbursement policy matters. Labor costs and payer mix are ongoing risks.
+products:
+- Helix Clinics
+- DxLab
+- CarePath
+rivals:
+- MED
+- VIT
+- CAR
+substitutes: []
+cash: 8000000
+debt: 1500000
+earnings: 700000
+revenue: 3000000
+book: 7000000
+shares: 1000000
+dividend_yield: 0.5
+headline_aliases:
+- Helix Health
+- DxLab

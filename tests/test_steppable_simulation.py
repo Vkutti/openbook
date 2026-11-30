@@ -38,7 +38,11 @@ def _quiet(fn):
 
 def test_run_wrapper_matches_seed_regression_one_day():
     result = _quiet(lambda: run_simulation(days=1, seed=42, plot=False))
-    assert len(result["exchange"].trade_history) == 1829
+    # Phase 1: 32-name universe — assert activity + conservation, not 7-name pins
+    assert len(result["symbols"]) == 32
+    assert len(result["exchange"].trade_history) > 0
+    assert abs(result["cash_gap"]) < 1e-6
+    assert result["share_gap"] == 0
 
 
 def test_advance_to_horizon_matches_run():

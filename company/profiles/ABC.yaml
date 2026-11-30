@@ -1,0 +1,27 @@
+symbol: ABC
+name: ABC Incorporated
+sector: Technology
+style: growth
+tagline: Enterprise software and cloud infrastructure for mid-market operators.
+writeup: ABC Incorporated builds workflow and data platforms used by mid-market enterprises. Its moat
+  is switching costs in installed suites and a sticky services attach rate. Risks include slower IT budgets
+  and intensifying competition from cloud-native rivals.
+products:
+- Atlas Suite
+- CloudBridge
+- OpsMesh
+rivals:
+- QNT
+- CLD
+- NET
+substitutes: []
+cash: 10000000
+debt: 2000000
+earnings: 1000000
+revenue: 3600000
+book: 8000000
+shares: 1000000
+dividend_yield: 0.5
+headline_aliases:
+- ABC
+- Atlas Suite maker ABC

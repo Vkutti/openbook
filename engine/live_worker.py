@@ -26,7 +26,7 @@ class LiveWorker:
         session_mode: str = "nyse",
         time_scale: float = 1.0,
         runs_dir=None,
-        step_ms: float = 200,
+        step_ms: float = 100,
         seed=None,
         production: bool = False,
     ):
@@ -146,7 +146,7 @@ def main(argv=None):
         default=os.environ.get("ASE_SESSION", "nyse"),
     )
     parser.add_argument("--time-scale", type=float, default=1.0)
-    parser.add_argument("--step-ms", type=float, default=200)
+    parser.add_argument("--step-ms", type=float, default=100)
     parser.add_argument(
         "--seed",
         type=int,

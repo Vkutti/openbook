@@ -244,7 +244,7 @@ def get_session():
             latest_summary["available"] = True
             latest = day
             break
-        except FileNotFoundError:
+        except (FileNotFoundError, json.JSONDecodeError, ValueError, OSError, KeyError):
             continue
     if latest is None:
         for day in reversed(days):
@@ -436,6 +436,79 @@ def live_strategies():
         view = HUB.snapshot()
         return {"strategies": view.get("strategies") or []}
     raise HTTPException(status_code=503, detail="no live strategies")
+
+
+@app.get("/live/listings")
+def live_listings():
+    """Public company profiles (writeups) — no seed fundamentals."""
+    from company.profiles_loader import load_all_profiles, public_slice
+
+    profiles = load_all_profiles()
+    listings = [public_slice(p) for p in profiles.values()]
+    listings.sort(key=lambda row: (row["sector"], row["symbol"]))
+    payload = {"ok": True, "count": len(listings), "listings": listings}
+    _assert_observation_contract(payload)
+    for banned in ("cash", "debt", "earnings", "revenue", "book", "shares", "dividend_yield"):
+        blob = json.dumps(payload)
+        if f'"{banned}"' in blob:
+            raise HTTPException(status_code=500, detail=f"observation leak: {banned}")
+    return payload
+
+
+@app.get("/live/listings/{symbol}")
+def live_listing(symbol: str):
+    from company.profiles_loader import get_profile, public_slice
+
+    symbol = symbol.upper()
+    try:
+        profile = get_profile(symbol)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"unknown symbol: {symbol}") from exc
+    payload = {"ok": True, "listing": public_slice(profile)}
+    _assert_observation_contract(payload)
+    return payload
+
+
+@app.get("/live/economy")
+def live_economy():
+    """Public macro regime snapshot for the desk."""
+    # Prefer live worker simulation economy when available
+    worker = WORKER.status()
+    economy_view = None
+    try:
+        sim = getattr(getattr(WORKER, "runner", None), "simulation", None)
+        if sim is not None and getattr(sim, "economy", None) is not None:
+            economy_view = sim.economy.public_snapshot()
+    except Exception:
+        economy_view = None
+
+    if economy_view is None and HUB.engine is not None:
+        # Hub demo has no full Economy on engine — return neutral defaults
+        from company.economy import Economy
+
+        economy_view = Economy(0.05).public_snapshot()
+
+    if economy_view is None:
+        # Offline defaults so the desk can still render a regime chip
+        from company.economy import Economy
+
+        economy_view = Economy(0.05).public_snapshot()
+
+    day = current_day_meta(runs_dir=RUNS_DIR)
+    # Overlay last known flow/rate from day snapshot when worker economy unavailable
+    if day is not None and WORKER.status().get("ok") is False:
+        try:
+            snap = snapshot_day(day["run_id"], int(day.get("max_tick") or 0), runs_dir=RUNS_DIR)
+            if snap.get("flow_multiplier") is not None:
+                economy_view["flow_multiplier"] = snap["flow_multiplier"]
+            if snap.get("risk_free_rate") is not None:
+                economy_view["risk_free_rate"] = snap["risk_free_rate"]
+        except Exception:
+            pass
+
+    payload = {"ok": True, "economy": economy_view, "worker": worker}
+    _assert_observation_contract(payload)
+    return payload
 
 
 def _assert_observation_contract(snap: dict):

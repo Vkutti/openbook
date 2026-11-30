@@ -47,10 +47,18 @@ def _clamp_multiplier(magnitude, lo=0.98, hi=1.02):
     return max(lo, min(hi, 1.0 + magnitude))
 
 
-def generate_news_event(tick, company_name="the company", symbol=None):
-    kind, lo, hi, phrase = random.choice(NEWS_TEMPLATES)
+def generate_news_event(tick, company_name="the company", symbol=None, product=None, prefer_earnings=False):
+    templates = NEWS_TEMPLATES
+    if prefer_earnings:
+        earnings = [t for t in NEWS_TEMPLATES if t[0].startswith("earnings_") or t[0].startswith("guidance_")]
+        if earnings and random.random() < 0.7:
+            templates = earnings
+    kind, lo, hi, phrase = random.choice(templates)
     magnitude = random.uniform(lo, hi)
-    headline = f"{company_name} {phrase}"
+    if product and kind == "product_launch":
+        headline = f"{company_name} announced a major launch of {product}"
+    else:
+        headline = f"{company_name} {phrase}"
     return MarketEvent(
         tick=tick,
         kind=kind,

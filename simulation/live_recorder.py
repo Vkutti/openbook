@@ -43,6 +43,7 @@ class LiveDayRecorder:
         runs_dir=None,
         session_mode: str = "nyse",
         trader_types=None,
+        trader_count: int | None = None,
     ):
         self.runs_dir = Path(runs_dir) if runs_dir is not None else DEFAULT_RUNS_DIR
         self.live_dir = live_root(self.runs_dir)
@@ -90,6 +91,13 @@ class LiveDayRecorder:
             "trader_types": {str(k): v for k, v in (trader_types or {}).items()},
             "schema_version": 2,
         }
+        types = self.meta["trader_types"]
+        if trader_count is not None:
+            self.meta["trader_count"] = int(trader_count)
+        elif types and all(isinstance(v, int) for v in types.values()):
+            self.meta["trader_count"] = int(sum(types.values()))
+        else:
+            self.meta["trader_count"] = len(types)
         # Preserve created_at if resuming
         if append and self.meta_path.is_file():
             with open(self.meta_path, encoding="utf-8") as f:
@@ -142,9 +150,15 @@ class LiveDayRecorder:
                 separators=(",", ":"),
             )
 
-    def emit(self, event_type, tick, **payload):
+    def _ensure_open(self):
         if self._closed:
             raise RuntimeError("recorder already finalized")
+        if self._fh is None or self._fh.closed:
+            self._fh = open(self.events_path, "a", encoding="utf-8")
+            self._offset = self.events_path.stat().st_size
+
+    def emit(self, event_type, tick, **payload):
+        self._ensure_open()
         # Hard guard: never write a seed field into events
         payload.pop("seed", None)
         payload.pop("fundamental_value", None)
@@ -162,8 +176,14 @@ class LiveDayRecorder:
         if self._max_tick is None or tick > self._max_tick:
             self._max_tick = tick
 
+    def soft_flush(self):
+        """Cheap buffer flush for second-by-second live publishing."""
+        self._ensure_open()
+        self._fh.flush()
+
     def flush_tick(self):
-        """Flush OS buffers and refresh incremental index + meta (call once per sim tick)."""
+        """Flush OS buffers and refresh incremental index + meta (call ~1/sec live)."""
+        self._ensure_open()
         self._fh.flush()
         try:
             os.fsync(self._fh.fileno())
@@ -215,7 +235,7 @@ class LiveDayRecorder:
             sector=state.sector,
         )
 
-    def record_book(self, tick, symbol, state, force=False):
+    def record_book(self, tick, symbol, state, force=False, live_seq=None):
         """Throttled depth snapshot (~1/sec wall per symbol)."""
         now = time.monotonic()
         last = self._last_book_wall.get(symbol, 0.0)
@@ -225,9 +245,7 @@ class LiveDayRecorder:
         mid = None
         if state.best_bid is not None and state.best_ask is not None:
             mid = 0.5 * (state.best_bid + state.best_ask)
-        self.emit(
-            "book",
-            tick,
+        payload = dict(
             symbol=symbol,
             best_bid=state.best_bid,
             best_ask=state.best_ask,
@@ -242,7 +260,11 @@ class LiveDayRecorder:
             liquidity_stress=state.liquidity_stress,
             time_label=state.time_label,
             sector=state.sector,
+            wall_ts=time.time(),
         )
+        if live_seq is not None:
+            payload["live_seq"] = int(live_seq)
+        self.emit("book", tick, **payload)
         return True
 
     def record_session(self, tick, phase, status=None, **extra):

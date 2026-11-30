@@ -1,0 +1,26 @@
+symbol: GEN
+name: Genomera Labs
+sector: Biotech
+style: growth
+tagline: Gene editing and rare-disease platforms.
+writeup: Genomera Labs advances gene-editing therapies for rare diseases. Partnerships fund research while
+  milestones create event risk. Safety signals and manufacturing scale-up are critical.
+products:
+- EditOne
+- RarePath
+- VectorWorks
+rivals:
+- NVA
+- RNA
+- CEL
+substitutes: []
+cash: 5800000
+debt: 1100000
+earnings: 350000
+revenue: 1900000
+book: 4800000
+shares: 1000000
+dividend_yield: 0.1
+headline_aliases:
+- Genomera
+- EditOne

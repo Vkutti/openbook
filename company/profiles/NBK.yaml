@@ -1,0 +1,26 @@
+symbol: NBK
+name: NexBank Corp
+sector: Finance
+style: value
+tagline: Diversified commercial and consumer banking franchise.
+writeup: NexBank Corp runs deposit gathering, commercial lending, and a growing wealth arm. Net interest
+  margins track the policy rate path. Credit cycles and deposit flight are primary risks.
+products:
+- NexChecking
+- Commercial Desk
+- WealthOne
+rivals:
+- ARX
+- PIV
+- CRD
+substitutes: []
+cash: 12000000
+debt: 5000000
+earnings: 900000
+revenue: 4000000
+book: 9000000
+shares: 1000000
+dividend_yield: 0.5
+headline_aliases:
+- NexBank
+- NBK

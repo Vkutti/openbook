@@ -1,0 +1,26 @@
+symbol: RNA
+name: Ribon Therapeutics
+sector: Biotech
+style: cyclical
+tagline: mRNA vaccines and infectious-disease programs.
+writeup: Ribon Therapeutics commercializes mRNA platforms for vaccines and infectious disease. Outbreak
+  cycles and government contracts swing revenue. Platform competition is intense.
+products:
+- RibonVax
+- mRNA Forge
+- ImmuneKit
+rivals:
+- NVA
+- GEN
+- CEL
+substitutes: []
+cash: 6500000
+debt: 1300000
+earnings: 420000
+revenue: 2400000
+book: 5200000
+shares: 1000000
+dividend_yield: 0.15
+headline_aliases:
+- Ribon
+- RibonVax

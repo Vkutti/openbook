@@ -1,0 +1,27 @@
+symbol: CLD
+name: Cloudspan Technologies
+sector: Technology
+style: cyclical
+tagline: Public cloud and developer platform services.
+writeup: Cloudspan runs a multi-region public cloud with storage, compute, and managed databases. Revenue
+  flexes with digital ad and SaaS demand. Competitive pressure from price wars and multi-cloud migrations
+  is the main risk.
+products:
+- SpanCompute
+- SpanStore
+- DevHarbor
+rivals:
+- ABC
+- QNT
+- NET
+substitutes: []
+cash: 11000000
+debt: 2500000
+earnings: 900000
+revenue: 4000000
+book: 8500000
+shares: 1000000
+dividend_yield: 0.3
+headline_aliases:
+- Cloudspan
+- SpanCompute

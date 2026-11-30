@@ -118,16 +118,16 @@ export function useLive(enabled) {
       }
     }
 
-    // Keep desk + agent radar fresh (WS only streams raw events, not full snapshots)
+    // Second-by-second desk refresh (WS streams events; HTTP rebuilds full books)
     const snapTimer = setInterval(() => {
       if (!cancelled) refreshSnapshot()
-    }, 1500)
+    }, 1000)
     const stratTimer = setInterval(() => {
       if (!cancelled) refreshStrategies()
-    }, 3000)
+    }, 5000)
     const seriesTimer = setInterval(() => {
       if (symbolRef.current) refreshSeries(symbolRef.current)
-    }, 2000)
+    }, 1000)
 
     return () => {
       cancelled = true

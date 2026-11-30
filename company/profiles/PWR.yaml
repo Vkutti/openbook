@@ -1,0 +1,28 @@
+symbol: PWR
+name: Powerline Holdings
+sector: Utilities
+style: defensive
+tagline: Transmission and wholesale power marketing.
+writeup: Powerline Holdings owns high-voltage transmission and markets wholesale power. Congestion rents
+  and rate-base growth support returns. Regulatory disallowances are the key downside.
+products:
+- HV Corridor
+- Wholesale Desk
+- LineSense
+rivals:
+- VLT
+- WAT
+- GRD
+substitutes:
+- WND
+- CRU
+cash: 9500000
+debt: 3800000
+earnings: 620000
+revenue: 2900000
+book: 7800000
+shares: 1000000
+dividend_yield: 0.55
+headline_aliases:
+- Powerline
+- HV Corridor

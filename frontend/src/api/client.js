@@ -104,6 +104,18 @@ export function getLiveStrategies() {
   return request('/live/strategies')
 }
 
+export function getLiveEconomy() {
+  return request('/live/economy')
+}
+
+export function getLiveListings() {
+  return request('/live/listings')
+}
+
+export function getLiveListing(symbol) {
+  return request(`/live/listings/${encodeURIComponent(symbol)}`)
+}
+
 export function liveSocketUrl() {
   const base = wsOriginFromApiBase(API_BASE)
   return `${base}/live/stream`

@@ -1,0 +1,28 @@
+symbol: CRU
+name: Crux Energy
+sector: Energy
+style: cyclical
+tagline: Upstream oil & gas exploration and production.
+writeup: Crux Energy produces crude and gas across onshore basins. Cash flows swing with commodity prices
+  and hedge books. Regulatory permitting and decline rates are key operational risks.
+products:
+- Basin Drill
+- Crux Midstream
+- GasLift
+rivals:
+- OIL
+- WND
+- GAS
+substitutes:
+- VLT
+- PWR
+cash: 10000000
+debt: 4000000
+earnings: 900000
+revenue: 4500000
+book: 8500000
+shares: 1000000
+dividend_yield: 0.7
+headline_aliases:
+- Crux Energy
+- Basin Drill
