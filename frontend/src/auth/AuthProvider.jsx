@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { getMe, getMyPortfolio, login as apiLogin, logout as apiLogout } from '../api/client'
+import { getAuthMode, getMe, getMyPortfolio, login as apiLogin, logout as apiLogout } from '../api/client'
+import { supabase, supabaseConfigured } from '../lib/supabase'
 
 const AuthContext = createContext(null)
 
@@ -7,6 +8,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [portfolio, setPortfolio] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [mode, setMode] = useState(supabaseConfigured ? 'supabase' : 'file')
 
   const refresh = useCallback(async () => {
     try {
@@ -27,25 +29,73 @@ export function AuthProvider({ children }) {
   }, [])
 
   useEffect(() => {
+    getAuthMode()
+      .then((m) => {
+        if (m?.mode) setMode(m.mode)
+      })
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
     refresh()
   }, [refresh])
 
-  const login = useCallback(async (username, password) => {
-    const res = await apiLogin(username, password)
-    setUser(res.user)
-    await refresh()
-    return res
+  useEffect(() => {
+    if (!supabase) return undefined
+    const { data: sub } = supabase.auth.onAuthStateChange(() => {
+      refresh()
+    })
+    return () => sub.subscription.unsubscribe()
   }, [refresh])
 
+  const login = useCallback(
+    async (identifier, password) => {
+      if (mode === 'supabase' && supabase) {
+        const email = identifier.includes('@') ? identifier : `${identifier}@users.local`
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+        if (error) throw new Error(error.message)
+        await refresh()
+        return { ok: true, user: data.user }
+      }
+      const res = await apiLogin(identifier, password)
+      setUser(res.user)
+      await refresh()
+      return res
+    },
+    [mode, refresh],
+  )
+
+  const register = useCallback(
+    async (email, password, username) => {
+      if (!supabase) throw new Error('Supabase is not configured')
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { username: (username || email.split('@')[0]).toLowerCase() } },
+      })
+      if (error) throw new Error(error.message)
+      await refresh()
+      return data
+    },
+    [refresh],
+  )
+
   const logout = useCallback(async () => {
-    await apiLogout()
+    if (supabase) {
+      await supabase.auth.signOut()
+    }
+    try {
+      await apiLogout()
+    } catch {
+      /* ignore */
+    }
     setUser(null)
     setPortfolio(null)
   }, [])
 
   const value = useMemo(
-    () => ({ user, portfolio, loading, login, logout, refresh }),
-    [user, portfolio, loading, login, logout, refresh],
+    () => ({ user, portfolio, loading, mode, login, register, logout, refresh }),
+    [user, portfolio, loading, mode, login, register, logout, refresh],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

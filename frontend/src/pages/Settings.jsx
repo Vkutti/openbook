@@ -3,20 +3,31 @@ import { useAuth } from '../auth/AuthProvider'
 import Panel from '../components/ui/Panel'
 import StatusPill from '../components/ui/StatusPill'
 import { fmtNotional } from '../lib/format'
+import { supabaseConfigured } from '../lib/supabase'
 
 export default function Settings() {
-  const { user, portfolio, login, logout, loading } = useAuth()
+  const { user, portfolio, login, register, logout, loading, mode } = useAuth()
+  const [email, setEmail] = useState('')
   const [username, setUsername] = useState('trader')
-  const [password, setPassword] = useState('paper')
+  const [password, setPassword] = useState('')
   const [err, setErr] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [tab, setTab] = useState('signin')
 
-  async function onLogin(e) {
+  const useSupabase = mode === 'supabase' || supabaseConfigured
+
+  async function onSubmit(e) {
     e.preventDefault()
     setBusy(true)
     setErr(null)
     try {
-      await login(username, password)
+      if (useSupabase && tab === 'register') {
+        await register(email, password, username)
+      } else if (useSupabase) {
+        await login(email || username, password)
+      } else {
+        await login(username, password)
+      }
     } catch (ex) {
       setErr(ex.message || 'Login failed')
     } finally {
@@ -39,7 +50,7 @@ export default function Settings() {
               <StatusPill tone="live" pulse>
                 Signed in
               </StatusPill>
-              <span className="mono">{user.username}</span>
+              <span className="mono">{user.username || user.email}</span>
               <span className="muted mono">{user.user_id}</span>
             </div>
             {portfolio?.equity && (
@@ -54,24 +65,65 @@ export default function Settings() {
             </button>
           </div>
         ) : (
-          <form onSubmit={onLogin} className="ob-settings-form">
-            <label className="ob-ticket-field">
-              Username
-              <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
-            </label>
+          <form onSubmit={onSubmit} className="ob-settings-form">
+            {useSupabase && (
+              <div className="ob-tf-group" role="group" aria-label="Auth mode">
+                <button type="button" className={tab === 'signin' ? 'active' : ''} onClick={() => setTab('signin')}>
+                  Sign in
+                </button>
+                <button type="button" className={tab === 'register' ? 'active' : ''} onClick={() => setTab('register')}>
+                  Register
+                </button>
+              </div>
+            )}
+            {useSupabase ? (
+              <>
+                <label className="ob-ticket-field">
+                  Email
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    required
+                  />
+                </label>
+                {tab === 'register' && (
+                  <label className="ob-ticket-field">
+                    Display name
+                    <input
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      autoComplete="username"
+                    />
+                  </label>
+                )}
+              </>
+            ) : (
+              <label className="ob-ticket-field">
+                Username
+                <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
+              </label>
+            )}
             <label className="ob-ticket-field">
               Password
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
+                autoComplete={tab === 'register' ? 'new-password' : 'current-password'}
+                required
               />
             </label>
             {err && <div className="bear">{err}</div>}
             <button type="submit" className="ob-ticket-submit" disabled={busy}>
-              {busy ? 'Signing in…' : 'Sign in / register'}
+              {busy ? 'Working…' : useSupabase && tab === 'register' ? 'Create account' : 'Sign in'}
             </button>
+            {!supabaseConfigured && mode !== 'supabase' && (
+              <div className="muted" style={{ fontSize: 12 }}>
+                Local file auth. Set VITE_SUPABASE_URL + VITE_SUPABASE_PUBLISHABLE_KEY for Supabase.
+              </div>
+            )}
           </form>
         )}
       </Panel>

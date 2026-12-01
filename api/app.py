@@ -814,6 +814,7 @@ from pydantic import BaseModel, Field
 from api.auth import (
     MAX_ORDER_NOTIONAL,
     MAX_ORDER_QTY,
+    auth_mode,
     clear_session_cookie,
     current_user,
     enqueue_inbound,
@@ -822,6 +823,7 @@ from api.auth import (
     register_or_login,
     set_session_cookie,
 )
+from api.db import db_enabled
 import uuid as _uuid
 
 
@@ -838,8 +840,23 @@ class OrderBody(BaseModel):
     price: Optional[float] = None
 
 
+@app.get("/auth/mode")
+def auth_mode_info():
+    return {
+        "ok": True,
+        "mode": auth_mode(),
+        "database": db_enabled(),
+        "supabase_login": auth_mode() == "supabase",
+    }
+
+
 @app.post("/auth/login")
 def auth_login(body: LoginBody, response: Response):
+    if auth_mode() == "supabase":
+        raise HTTPException(
+            status_code=400,
+            detail="Supabase Auth is enabled — sign in from the UI with email/password",
+        )
     user = register_or_login(body.username, body.password)
     token = mint_session(user["user_id"], user["username"])
     set_session_cookie(response, token)
@@ -854,7 +871,16 @@ def auth_logout(response: Response):
 
 @app.get("/me")
 def me(user: dict = Depends(current_user)):
-    return {"ok": True, "user": user, "seed": None}
+    return {
+        "ok": True,
+        "user": {
+            "user_id": user["user_id"],
+            "username": user.get("username"),
+            "email": user.get("email"),
+            "auth": user.get("auth") or auth_mode(),
+        },
+        "seed": None,
+    }
 
 
 @app.get("/me/portfolio")

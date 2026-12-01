@@ -30,6 +30,7 @@ Key env (see `.env.example`):
 - `ASE_MAX_WS` — concurrent WebSocket cap (default 64)
 - `ASE_LOG_JSON=1` — structured stdout for containers
 - Do **not** set `ASE_SEED` in production (live is unseeded)
+- **Supabase:** `DATABASE_URL`, `SUPABASE_JWT_SECRET`, `ASE_AUTH_BACKEND=supabase` on API + worker; frontend `VITE_SUPABASE_URL` + `VITE_SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`; see [SUPABASE.md](SUPABASE.md))
 
 Fly.io template: `deploy/fly.toml.example` (attach a volume at `/data`).
 

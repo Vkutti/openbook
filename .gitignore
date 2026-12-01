@@ -1,6 +1,59 @@
-.DS_Store
-__pycache__
-.venv
-.pytest_cache
-.vscode
+# Secrets / local env (keep *.example templates)
+.env
+.env.*
+!.env.example
+!.env.*.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+!frontend/.env.*.example
+secret
+*.pem
+*.key
+credentials.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# Simulation / runtime artifacts
 runs/
+.run-logs/
+*.log
+*.pid
+**/*.pkl
+**/checkpoints/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Editors / OS / local tooling
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.cursor/
+*.swp
+*.swo
+*~
+
+# Agent / local transcripts
+agent-transcripts/

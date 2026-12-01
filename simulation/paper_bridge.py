@@ -1,4 +1,4 @@
-"""Worker-side paper order drain: inbound JSONL → CLOB via Simulation.submit_action."""
+"""Worker-side paper order drain: Postgres queue (or JSONL fallback) → CLOB."""
 
 from __future__ import annotations
 
@@ -29,7 +29,23 @@ def account_path(user_id: str, runs_dir=None) -> Path:
     return accounts_dir(runs_dir) / f"{safe}.json"
 
 
+def _pg_enabled() -> bool:
+    try:
+        from api.db import db_enabled
+
+        return db_enabled()
+    except Exception:
+        return False
+
+
 def load_account(user_id: str, runs_dir=None) -> Optional[dict]:
+    if _pg_enabled() and "-" in str(user_id) and not str(user_id).startswith("user:"):
+        try:
+            from api.paper_store import load_paper_account
+
+            return load_paper_account(user_id)
+        except Exception:
+            return None
     path = account_path(user_id, runs_dir=runs_dir)
     if not path.is_file():
         return None
@@ -38,6 +54,11 @@ def load_account(user_id: str, runs_dir=None) -> Optional[dict]:
 
 
 def save_account(account: dict, runs_dir=None):
+    if _pg_enabled() and not str(account.get("user_id", "")).startswith("user:"):
+        from api.paper_store import save_paper_account
+
+        save_paper_account(account)
+        return
     path = account_path(account["user_id"], runs_dir=runs_dir)
     account["updated_at"] = time.time()
     tmp = path.with_suffix(".tmp")
@@ -51,11 +72,9 @@ def ensure_paper_trader(simulation, account: dict) -> PaperTrader:
     existing = simulation.trader_map.get(user_id)
     if isinstance(existing, PaperTrader):
         existing.money = float(account.get("cash") or 0)
-        # shares held as total; symbol-specific inventory tracked on account
         total_shares = sum(int(v) for v in (account.get("shares") or {}).values())
         existing.shares = total_shares
         return existing
-    # Primary symbol = largest position or first listed
     shares_map = account.get("shares") or {}
     symbol = max(shares_map, key=shares_map.get) if shares_map else simulation.primary_symbol
     trader = PaperTrader(
@@ -71,11 +90,8 @@ def ensure_paper_trader(simulation, account: dict) -> PaperTrader:
 
 
 def _sync_account_from_trader(account: dict, trader: PaperTrader, symbol: str):
-    """Reflect cash; keep per-symbol shares map best-effort."""
     account["cash"] = float(trader.money)
     shares = dict(account.get("shares") or {})
-    # After a fill on `symbol`, trader.shares is total — approximate by writing symbol slot
-    # For multi-symbol paper, we update the active symbol to trader.shares - others
     others = sum(int(v) for k, v in shares.items() if k != symbol)
     shares[symbol] = max(0, int(trader.shares) - others)
     account["shares"] = shares
@@ -83,18 +99,62 @@ def _sync_account_from_trader(account: dict, trader: PaperTrader, symbol: str):
 
 def drain_inbound_orders(simulation, runs_dir=None, max_orders: int = 50) -> int:
     """Process pending paper orders. Returns count applied."""
+    if _pg_enabled():
+        return _drain_postgres(simulation, max_orders=max_orders, runs_dir=runs_dir)
+    return _drain_jsonl(simulation, runs_dir=runs_dir, max_orders=max_orders)
+
+
+def _drain_postgres(simulation, max_orders: int = 50, runs_dir=None) -> int:
+    from api.db import log_event
+    from api.paper_store import append_fill, claim_pending_orders, mark_inbound
+
+    claimed = claim_pending_orders(max_orders=max_orders)
+    applied = 0
+    for order in claimed:
+        inbound_id = order.get("inbound_id") or order.get("order_id")
+        try:
+            ok = _apply_order(simulation, order, runs_dir=runs_dir, persist_fill_pg=True)
+            mark_inbound(inbound_id, ok=ok, error=None if ok else "apply_failed")
+            if ok:
+                applied += 1
+                log_event(
+                    "worker",
+                    "order_applied",
+                    user_id=order.get("user_id"),
+                    payload={"order_id": order.get("order_id"), "symbol": order.get("symbol")},
+                )
+            else:
+                log_event(
+                    "worker",
+                    "order_failed",
+                    level="warn",
+                    user_id=order.get("user_id"),
+                    payload={"order_id": order.get("order_id")},
+                )
+        except Exception as exc:
+            mark_inbound(inbound_id, ok=False, error=str(exc)[:500])
+            log_event(
+                "worker",
+                "order_failed",
+                level="error",
+                user_id=order.get("user_id"),
+                payload={"error": str(exc)[:300]},
+            )
+    return applied
+
+
+def _drain_jsonl(simulation, runs_dir=None, max_orders: int = 50) -> int:
     path = inbound_path(runs_dir=runs_dir)
     if not path.is_file() or path.stat().st_size == 0:
         return 0
     processed_path = accounts_dir(runs_dir) / "inbound_processed.jsonl"
     lines = path.read_text(encoding="utf-8").splitlines()
-    path.write_text("", encoding="utf-8")  # clear queue
+    path.write_text("", encoding="utf-8")
     applied = 0
     with open(processed_path, "a", encoding="utf-8") as sink:
         for line in lines:
             if not line.strip() or applied >= max_orders:
                 if line.strip():
-                    # re-queue overflow
                     with open(path, "a", encoding="utf-8") as q:
                         q.write(line + "\n")
                 continue
@@ -109,7 +169,7 @@ def drain_inbound_orders(simulation, runs_dir=None, max_orders: int = 50) -> int
     return applied
 
 
-def _apply_order(simulation, order: dict, runs_dir=None) -> bool:
+def _apply_order(simulation, order: dict, runs_dir=None, persist_fill_pg: bool = False) -> bool:
     user_id = order.get("user_id")
     if not user_id:
         return False
@@ -121,9 +181,7 @@ def _apply_order(simulation, order: dict, runs_dir=None) -> bool:
     if symbol not in simulation.companies:
         return False
     trader.symbol = symbol
-    # Align trader shares for this symbol before submit
     shares_map = account.get("shares") or {}
-    # Temporarily set shares to this symbol's inventory for collateral checks
     other = sum(int(v) for k, v in shares_map.items() if k != symbol)
     trader.shares = int(shares_map.get(symbol) or 0)
     trader.money = float(account.get("cash") or 0)
@@ -149,24 +207,29 @@ def _apply_order(simulation, order: dict, runs_dir=None) -> bool:
             save_account(account, runs_dir=runs_dir)
             return True
         simulation.submit_action(trader, action, simulation.current_tick)
-        # After submit/match, money/shares updated on trader — persist
-        # Restore total shares = this symbol + others
         trader.shares = int(trader.shares) + other
         _sync_account_from_trader(account, trader, symbol)
-        # Record fill hint if tape advanced
-        account.setdefault("fills", [])
-        account["fills"].append(
-            {
-                "tick": simulation.current_tick,
-                "symbol": symbol,
-                "side": side_s,
-                "type": type_s,
-                "quantity": qty,
-                "price": price,
-                "order_id": order.get("order_id"),
-            }
-        )
-        account["fills"] = account["fills"][-200:]
+        fill = {
+            "tick": simulation.current_tick,
+            "symbol": symbol,
+            "side": side_s,
+            "type": type_s,
+            "quantity": qty,
+            "price": price,
+            "order_id": order.get("order_id"),
+        }
+        if persist_fill_pg and _pg_enabled():
+            from api.paper_store import append_fill
+
+            append_fill(user_id, fill)
+            # keep in-memory list short for response shape
+            account.setdefault("fills", [])
+            account["fills"].append(fill)
+            account["fills"] = account["fills"][-200:]
+        else:
+            account.setdefault("fills", [])
+            account["fills"].append(fill)
+            account["fills"] = account["fills"][-200:]
         save_account(account, runs_dir=runs_dir)
         return True
     except Exception:

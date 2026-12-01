@@ -7,6 +7,8 @@
  * WebSockets use the same host (http→ws, https→wss) unless VITE_WS_BASE is set.
  */
 
+import { getAccessToken } from '../lib/supabase.js'
+
 const API_BASE = (import.meta.env.VITE_API_BASE || '/api').replace(/\/$/, '')
 
 function wsOriginFromApiBase(apiBase) {
@@ -24,11 +26,26 @@ function wsOriginFromApiBase(apiBase) {
   return `${proto}://${window.location.host}/ws`
 }
 
+async function authHeaders() {
+  try {
+    const token = await getAccessToken()
+    if (token) return { Authorization: `Bearer ${token}` }
+  } catch {
+    /* supabase optional */
+  }
+  return {}
+}
+
 async function request(path, options = {}) {
   let res
   try {
+    const bearer = await authHeaders()
     res = await fetch(`${API_BASE}${path}`, {
-      headers: { Accept: 'application/json', ...(options.headers || {}) },
+      headers: {
+        Accept: 'application/json',
+        ...bearer,
+        ...(options.headers || {}),
+      },
       credentials: 'include',
       ...options,
     })
@@ -112,6 +129,10 @@ export function getLiveComposite() {
 
 export function getLivePortfolio() {
   return request('/live/portfolio')
+}
+
+export function getAuthMode() {
+  return request('/auth/mode')
 }
 
 export function login(username, password) {
