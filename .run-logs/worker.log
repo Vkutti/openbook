@@ -1,5 +1,0 @@
-(eval):4: command not found: setsid
-{"ts": "2026-12-01T00:29:40Z", "level": "INFO", "logger": "ase-worker", "msg": "logging configured level=INFO"}
-Live worker up session=always_open scale=1.0 live_dir=/Users/venkatkutti/artificial-stock-exchange/runs/live runs_dir=/Users/venkatkutti/artificial-stock-exchange/runs
-{"ts": "2026-12-01T00:34:10Z", "level": "INFO", "logger": "ase-worker", "msg": "logging configured level=INFO"}
-Live worker up session=always_open scale=1.0 live_dir=/Users/venkatkutti/artificial-stock-exchange/runs/live runs_dir=/Users/venkatkutti/artificial-stock-exchange/runs
