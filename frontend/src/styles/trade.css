@@ -1,0 +1,501 @@
+/* Trade desk — one composition: rail · focus · book
+   Fits viewport; lists scroll inside columns (no page scroll). */
+
+.ob-trade-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ob-trade-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.ob-trade-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ob-trade-wallet-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ob-muted);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color var(--ob-transition), border-color var(--ob-transition);
+}
+
+.ob-trade-wallet-link:hover {
+  color: var(--ob-text);
+  border-bottom-color: var(--ob-border-strong);
+}
+
+.ob-trade-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-sm);
+  background: color-mix(in srgb, var(--ob-surface) 88%, transparent);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ob-trade-metrics .ob-metric {
+  padding: 10px 14px;
+  border-right: 1px solid var(--ob-border);
+  background: transparent;
+}
+
+.ob-trade-metrics .ob-metric:last-child {
+  border-right: 0;
+}
+
+.ob-trade-desk {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) minmax(260px, 320px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-sm);
+  background: var(--ob-surface);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ob-trade-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  border-right: 1px solid var(--ob-border);
+  background: color-mix(in srgb, var(--ob-elevated) 55%, var(--ob-surface));
+}
+
+.ob-trade-rail-label,
+.ob-trade-side-label {
+  padding: 10px 12px 8px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ob-muted);
+  font-weight: 650;
+  border-bottom: 1px solid var(--ob-border);
+  flex-shrink: 0;
+}
+
+.ob-trade-symbol-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ob-trade-symbol {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ob-text);
+  padding: 8px 10px;
+  border-radius: var(--ob-radius-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ob-transition), border-color var(--ob-transition);
+}
+
+.ob-trade-symbol:hover {
+  background: var(--ob-hover);
+}
+
+.ob-trade-symbol:focus-visible {
+  outline: none;
+  box-shadow: var(--ob-focus);
+}
+
+.ob-trade-symbol.active {
+  background: var(--ob-accent-soft);
+  border-color: var(--ob-border);
+}
+
+.ob-trade-symbol-ticker {
+  font-family: var(--ob-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ob-trade-symbol-mid {
+  font-family: var(--ob-font-mono);
+  font-size: 11px;
+  color: var(--ob-muted);
+}
+
+.ob-trade-focus {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  border-right: 1px solid var(--ob-border);
+}
+
+.ob-trade-instrument {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid var(--ob-border);
+  flex-shrink: 0;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--ob-elevated) 70%, transparent), transparent 100%);
+}
+
+.ob-trade-instrument-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ob-trade-symbol-hero {
+  font-family: var(--ob-font-display);
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.ob-trade-pos-chip {
+  font-family: var(--ob-font-mono);
+  font-size: 11px;
+  color: var(--ob-muted);
+  padding: 4px 8px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-sm);
+  background: var(--ob-elevated);
+}
+
+.ob-trade-quotes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ob-trade-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ob-trade-quote-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ob-faint);
+  font-weight: 600;
+}
+
+.ob-trade-quote-value {
+  font-family: var(--ob-font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ob-trade-quote.is-bid .ob-trade-quote-value {
+  color: var(--ob-bull);
+}
+
+.ob-trade-quote.is-ask .ob-trade-quote-value {
+  color: var(--ob-bear);
+}
+
+.ob-trade-ticket-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px 18px;
+  animation: ob-trade-in 180ms ease-out;
+}
+
+@keyframes ob-trade-in {
+  from {
+    opacity: 0.55;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ob-trade-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ob-bg) 35%, var(--ob-surface));
+}
+
+.ob-trade-side-block {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+.ob-trade-side-block + .ob-trade-side-block {
+  border-top: 1px solid var(--ob-border);
+}
+
+.ob-trade-side-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px 12px;
+}
+
+.ob-trade-empty {
+  padding: 14px 6px;
+  font-size: 12px;
+  color: var(--ob-muted);
+  line-height: 1.45;
+}
+
+.ob-trade-queue {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--ob-border) 70%, transparent);
+  font-size: 11px;
+  color: var(--ob-muted);
+}
+
+.ob-trade-holdings .ob-table {
+  font-size: 12px;
+}
+
+.ob-trade-holdings tbody tr.is-selected td {
+  background: var(--ob-accent-soft);
+}
+
+.ob-trade-signed-out {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 28px 8px 12px;
+  max-width: 420px;
+}
+
+.ob-trade-signed-out h1 {
+  margin: 0;
+}
+
+/* Desk ticket (Trade-focused) */
+.ob-ticket.ob-ticket-desk {
+  gap: 12px;
+  max-width: 420px;
+}
+
+.ob-ticket-desk .ob-ticket-toggles {
+  display: grid;
+  gap: 8px;
+}
+
+.ob-ticket-desk .ob-ticket-side {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ob-ticket-desk .ob-ticket-side button {
+  border: 1px solid var(--ob-border);
+  background: var(--ob-elevated);
+  color: var(--ob-muted);
+  border-radius: var(--ob-radius-sm);
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background var(--ob-transition), color var(--ob-transition), border-color var(--ob-transition);
+}
+
+.ob-ticket-desk .ob-ticket-side button.active.bull {
+  background: var(--ob-bull-soft);
+  border-color: color-mix(in srgb, var(--ob-bull) 55%, var(--ob-border));
+  color: var(--ob-bull);
+}
+
+.ob-ticket-desk .ob-ticket-side button.active.bear {
+  background: var(--ob-bear-soft);
+  border-color: color-mix(in srgb, var(--ob-bear) 55%, var(--ob-border));
+  color: var(--ob-bear);
+}
+
+.ob-ticket-desk .ob-ticket-type {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.ob-ticket-desk .ob-ticket-type button {
+  border: 1px solid var(--ob-border);
+  background: transparent;
+  color: var(--ob-muted);
+  border-radius: var(--ob-radius-sm);
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ob-ticket-desk .ob-ticket-type button.active {
+  border-color: var(--ob-border-strong);
+  background: var(--ob-accent-soft);
+  color: var(--ob-text);
+}
+
+.ob-ticket-desk .ob-ticket-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ob-ticket-desk .ob-ticket-field {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.ob-ticket-desk .ob-ticket-field input {
+  margin-top: 4px;
+  padding: 9px 10px;
+  font-size: 14px;
+}
+
+.ob-ticket-desk .ob-ticket-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 8px 0 2px;
+  border-top: 1px solid color-mix(in srgb, var(--ob-border) 75%, transparent);
+  font-size: 11px;
+}
+
+.ob-ticket-desk .ob-ticket-submit {
+  margin-top: 2px;
+  padding: 11px 14px;
+}
+
+.ob-ticket-desk .ob-ticket-submit.is-buy {
+  background: var(--ob-bull);
+  border-color: var(--ob-bull);
+  color: #04140a;
+}
+
+.ob-ticket-desk .ob-ticket-submit.is-sell {
+  background: var(--ob-bear);
+  border-color: var(--ob-bear);
+  color: #1a0505;
+}
+
+.ob-ticket-desk .ob-ticket-msg {
+  min-height: 1.2em;
+}
+
+@media (max-width: 1100px) {
+  .ob-page.is-trade {
+    overflow: auto;
+  }
+
+  .ob-trade-page {
+    height: auto;
+    overflow: visible;
+  }
+
+  .ob-trade-desk {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    flex: none;
+    min-height: 0;
+  }
+
+  .ob-trade-rail,
+  .ob-trade-focus {
+    border-right: 0;
+    border-bottom: 1px solid var(--ob-border);
+    height: auto;
+  }
+
+  .ob-trade-rail {
+    max-height: 220px;
+  }
+
+  .ob-trade-focus {
+    max-height: none;
+  }
+
+  .ob-trade-side {
+    min-height: 280px;
+    max-height: 420px;
+    height: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .ob-trade-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ob-trade-metrics .ob-metric:nth-child(2) {
+    border-right: 0;
+  }
+
+  .ob-trade-metrics .ob-metric:nth-child(1),
+  .ob-trade-metrics .ob-metric:nth-child(2) {
+    border-bottom: 1px solid var(--ob-border);
+  }
+
+  .ob-ticket-desk .ob-ticket-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-trade-ticket-wrap {
+    animation: none;
+  }
+}

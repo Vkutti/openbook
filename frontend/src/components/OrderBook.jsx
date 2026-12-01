@@ -17,7 +17,7 @@ export default function OrderBook({ book }) {
         <span>Total</span>
       </div>
       <div className="book-asks">
-        {asks.length === 0 && <div className="book-empty muted">No asks</div>}
+        {asks.length === 0 && <div className="book-empty muted">No Asks</div>}
         {asks.map(([price, qty]) => (
           <Row
             key={`a-${price}`}
@@ -44,7 +44,7 @@ export default function OrderBook({ book }) {
         </div>
       </div>
       <div className="book-bids">
-        {bids.length === 0 && <div className="book-empty muted">No bids</div>}
+        {bids.length === 0 && <div className="book-empty muted">No Bids</div>}
         {bids.map(([price, qty]) => (
           <Row
             key={`b-${price}`}

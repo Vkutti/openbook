@@ -43,7 +43,7 @@ export default function Settings() {
 
       <Panel title="Account">
         {loading ? (
-          <div className="muted">Checking session…</div>
+          <div className="muted">Checking Session…</div>
         ) : user ? (
           <div className="ob-settings-account">
             <div className="ob-settings-identity">
@@ -61,7 +61,7 @@ export default function Settings() {
               </div>
             )}
             <button type="button" className="ob-ticket-submit" onClick={() => logout()} style={{ maxWidth: 200 }}>
-              Sign out
+              Sign Out
             </button>
           </div>
         ) : (

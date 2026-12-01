@@ -71,11 +71,11 @@ export default function Markets() {
       </div>
 
       <div className="ob-portfolio-grid">
-        <Panel title={`${rows.length} instruments`}>
+        <Panel title={`${rows.length} Instruments`}>
           {loading && !rows.length ? (
             <Skeleton height={240} />
           ) : !rows.length ? (
-            <EmptyState title="No listings" detail="Profiles load from /live/listings." />
+            <EmptyState title="No Listings" detail="Profiles load from /live/listings." />
           ) : (
             <div className="ob-feed-scroll">
               <table className="ob-table">
@@ -122,7 +122,7 @@ export default function Markets() {
           }
         >
           {!detail ? (
-            <EmptyState title="Select a symbol" detail="Click a row to read the company profile." />
+            <EmptyState title="Select a Symbol" detail="Click a row to read the company profile." />
           ) : (
             <div className="ob-instrument-detail">
               <div>

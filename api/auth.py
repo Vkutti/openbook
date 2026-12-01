@@ -31,16 +31,78 @@ def supabase_jwt_secret() -> Optional[str]:
     return os.environ.get("SUPABASE_JWT_SECRET") or os.environ.get("ASE_SUPABASE_JWT_SECRET")
 
 
+def supabase_url() -> Optional[str]:
+    return (
+        os.environ.get("SUPABASE_URL")
+        or os.environ.get("VITE_SUPABASE_URL")
+        or ""
+    ).rstrip("/") or None
+
+
+def supabase_jwks_url() -> Optional[str]:
+    """JWKS endpoint for ES256 signing keys (newer Supabase projects)."""
+    explicit = (
+        os.environ.get("SUPABASE_JWKS_URL") or os.environ.get("ASE_SUPABASE_JWKS_URL") or ""
+    ).strip()
+    if explicit:
+        return explicit
+    secret = (supabase_jwt_secret() or "").strip()
+    if secret.startswith("http://") or secret.startswith("https://"):
+        return secret
+    base = supabase_url()
+    if base:
+        return f"{base}/auth/v1/.well-known/jwks.json"
+    return None
+
+
+def supabase_api_key() -> Optional[str]:
+    """Publishable/anon/secret key for Auth API calls (apikey header)."""
+    for key in (
+        "SUPABASE_PUBLISHABLE_KEY",
+        "VITE_SUPABASE_PUBLISHABLE_KEY",
+        "SUPABASE_ANON_KEY",
+        "VITE_SUPABASE_ANON_KEY",
+        "SUPABASE_SECRET_KEY",
+    ):
+        val = (os.environ.get(key) or "").strip()
+        if val:
+            return val
+    return None
+
+
 def auth_mode() -> str:
-    """supabase | file — supabase when JWT secret + DATABASE_URL present."""
+    """supabase | file — supabase when forced, or JWT/API verify + DATABASE_URL."""
     forced = (os.environ.get("ASE_AUTH_BACKEND") or "").strip().lower()
     if forced in ("supabase", "file"):
         return forced
     from api.db import db_enabled
 
-    if supabase_jwt_secret() and db_enabled():
+    secret = (supabase_jwt_secret() or "").strip()
+    has_hs_secret = bool(secret) and not secret.startswith("http")
+    can_verify = (
+        has_hs_secret
+        or bool(supabase_jwks_url())
+        or bool(supabase_url() and supabase_api_key())
+    )
+    if can_verify and db_enabled():
         return "supabase"
     return "file"
+
+
+_jwks_client = None
+
+
+def _get_jwks_client():
+    global _jwks_client
+    url = supabase_jwks_url()
+    if not url:
+        return None
+    if _jwks_client is None or getattr(_jwks_client, "_ase_url", None) != url:
+        from jwt import PyJWKClient
+
+        _jwks_client = PyJWKClient(url, cache_keys=True)
+        _jwks_client._ase_url = url  # type: ignore[attr-defined]
+    return _jwks_client
 
 
 def accounts_root() -> Path:
@@ -136,41 +198,121 @@ def _verify_legacy(token: str) -> Optional[dict]:
     return {"user_id": user_id, "username": username, "exp": exp}
 
 
-def _verify_supabase_jwt(token: str) -> Optional[dict]:
-    secret = supabase_jwt_secret()
-    if not secret or not token:
-        return None
-    try:
-        import jwt
-    except ImportError as exc:
-        raise HTTPException(status_code=500, detail="PyJWT not installed") from exc
-    try:
-        payload = jwt.decode(
-            token,
-            secret,
-            algorithms=["HS256"],
-            audience="authenticated",
-        )
-    except jwt.PyJWTError:
-        return None
-    user_id = payload.get("sub")
-    if not user_id:
-        return None
-    meta = payload.get("user_metadata") or {}
-    email = payload.get("email") or ""
+def _username_from_supabase(meta: dict, email: str, user_id: str) -> str:
     username = (
         meta.get("username")
         or meta.get("preferred_username")
         or (email.split("@")[0] if email else None)
         or str(user_id)[:8]
     )
+    return str(username).lower()[:32]
+
+
+def _user_from_jwt_payload(payload: dict) -> Optional[dict]:
+    user_id = payload.get("sub")
+    if not user_id:
+        return None
+    meta = payload.get("user_metadata") or {}
+    email = payload.get("email") or ""
     return {
         "user_id": str(user_id),
-        "username": str(username).lower()[:32],
+        "username": _username_from_supabase(meta, email, str(user_id)),
         "email": email,
         "exp": payload.get("exp"),
         "auth": "supabase",
     }
+
+
+def _verify_supabase_jwt_local(token: str) -> Optional[dict]:
+    if not token:
+        return None
+    try:
+        import jwt
+    except ImportError as exc:
+        raise HTTPException(status_code=500, detail="PyJWT not installed") from exc
+
+    # Newer projects: ES256 via JWKS (SUPABASE_JWT_SECRET may be the JWKS URL).
+    jwks = _get_jwks_client()
+    if jwks is not None:
+        try:
+            header = jwt.get_unverified_header(token)
+            alg = header.get("alg") or "ES256"
+            if alg != "HS256":
+                key = jwks.get_signing_key_from_jwt(token)
+                payload = jwt.decode(
+                    token,
+                    key.key,
+                    algorithms=[alg],
+                    audience="authenticated",
+                )
+                return _user_from_jwt_payload(payload)
+        except Exception:
+            pass
+
+    # Legacy: shared HS256 JWT secret (not a URL).
+    secret = (supabase_jwt_secret() or "").strip()
+    if secret and not secret.startswith("http"):
+        try:
+            payload = jwt.decode(
+                token,
+                secret,
+                algorithms=["HS256"],
+                audience="authenticated",
+            )
+            return _user_from_jwt_payload(payload)
+        except jwt.PyJWTError:
+            return None
+    return None
+
+
+def _verify_supabase_auth_api(token: str) -> Optional[dict]:
+    """Validate access token via Supabase Auth /user (works even if JWT secret env is wrong)."""
+    base = supabase_url()
+    api_key = supabase_api_key()
+    if not base or not api_key or not token:
+        return None
+    try:
+        import httpx
+    except ImportError:
+        return None
+    try:
+        with httpx.Client(timeout=5.0) as client:
+            res = client.get(
+                f"{base}/auth/v1/user",
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "apikey": api_key,
+                },
+            )
+    except httpx.HTTPError:
+        return None
+    if res.status_code != 200:
+        return None
+    try:
+        data = res.json()
+    except ValueError:
+        return None
+    user_id = data.get("id")
+    if not user_id:
+        return None
+    meta = data.get("user_metadata") or {}
+    email = data.get("email") or ""
+    return {
+        "user_id": str(user_id),
+        "username": _username_from_supabase(meta, email, str(user_id)),
+        "email": email,
+        "exp": None,
+        "auth": "supabase",
+    }
+
+
+def _verify_supabase_jwt(token: str) -> Optional[dict]:
+    if not token:
+        return None
+    user = _verify_supabase_jwt_local(token)
+    if user is not None:
+        return user
+    return _verify_supabase_auth_api(token)
 
 
 def mint_session(user_id: str, username: str) -> str:
@@ -221,7 +363,9 @@ def current_user(
             from api.paper_store import ensure_paper_account, using_postgres
 
             if using_postgres():
-                ensure_paper_account(user["user_id"], user["username"])
+                acct = ensure_paper_account(user["user_id"], user["username"])
+                if acct.get("username"):
+                    user["username"] = acct["username"]
         except HTTPException:
             raise
         except Exception as exc:

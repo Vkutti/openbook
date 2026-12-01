@@ -40,14 +40,16 @@ async function request(path, options = {}) {
   let res
   try {
     const bearer = await authHeaders()
+    // Pull headers out first — spreading `...options` after would wipe Authorization.
+    const { headers: optHeaders, ...rest } = options
     res = await fetch(`${API_BASE}${path}`, {
+      credentials: 'include',
+      ...rest,
       headers: {
         Accept: 'application/json',
         ...bearer,
-        ...(options.headers || {}),
+        ...(optHeaders || {}),
       },
-      credentials: 'include',
-      ...options,
     })
   } catch {
     throw new Error('API unreachable — is the backend running on :8000?')
@@ -151,12 +153,24 @@ export function getMe() {
   return request('/me')
 }
 
+export function patchMe(body) {
+  return request('/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
 export function getMyPortfolio() {
   return request('/me/portfolio')
 }
 
 export function getMyFills() {
   return request('/me/fills')
+}
+
+export function getMyOrders() {
+  return request('/me/orders')
 }
 
 export function placeOrder(body) {
@@ -167,8 +181,9 @@ export function placeOrder(body) {
   })
 }
 
-export function cancelOrder(orderId) {
-  return request(`/orders/${encodeURIComponent(orderId)}`, { method: 'DELETE' })
+export function cancelOrder(orderId, { symbol } = {}) {
+  const q = symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''
+  return request(`/orders/${encodeURIComponent(orderId)}${q}`, { method: 'DELETE' })
 }
 
 export function getLiveEconomy() {

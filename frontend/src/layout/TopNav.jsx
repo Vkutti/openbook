@@ -1,6 +1,7 @@
-import { Menu, Search, X } from 'lucide-react'
+import { Menu, Search, UserRound, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/AuthProvider'
 import StatusPill from '../components/ui/StatusPill'
 import ThemeSelect from '../components/ui/ThemeSelect'
 import { NAV_ITEMS } from './nav'
@@ -11,8 +12,10 @@ export default function TopNav({
   symbols = [],
   session,
   connected,
+  onOpenAccount,
 }) {
   const navigate = useNavigate()
+  const { user, loading } = useAuth()
   const [query, setQuery] = useState('')
 
   const matches = useMemo(() => {
@@ -70,8 +73,8 @@ export default function TopNav({
                 setQuery('')
               }
             }}
-            placeholder="Search instruments…"
-            aria-label="Search instruments"
+            placeholder="Search Instruments…"
+            aria-label="Search Instruments"
           />
         </div>
         {matches.length > 0 && (
@@ -99,6 +102,17 @@ export default function TopNav({
         </StatusPill>
         <StatusPill tone={sessionTone}>{sessionLabel}</StatusPill>
         <ThemeSelect />
+        <button
+          type="button"
+          className={`ob-account-btn${user ? ' is-signed-in' : ''}`}
+          onClick={onOpenAccount}
+          aria-label={user ? 'Open Account' : 'Sign In'}
+        >
+          <UserRound size={15} strokeWidth={1.75} aria-hidden />
+          <span>
+            {loading ? '…' : user ? (user.username || user.email || 'Account').slice(0, 16) : 'Sign In'}
+          </span>
+        </button>
       </div>
     </header>
   )

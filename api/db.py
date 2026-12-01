@@ -22,27 +22,40 @@ def db_enabled() -> bool:
     return bool(database_url())
 
 
-def _connect():
-    import psycopg
-    from psycopg.rows import dict_row
-
+def _get_pool():
+    """Lazy process-wide connection pool — avoids SSL handshake per query."""
+    global _pool
+    if _pool is not None:
+        return _pool
     url = database_url()
     if not url:
         raise RuntimeError("DATABASE_URL / SUPABASE_DB_URL is not set")
-    return psycopg.connect(url, row_factory=dict_row)
+    from psycopg.rows import dict_row
+    from psycopg_pool import ConnectionPool
+
+    _pool = ConnectionPool(
+        conninfo=url,
+        min_size=1,
+        max_size=int(os.environ.get("ASE_DB_POOL_MAX", "8")),
+        kwargs={"row_factory": dict_row},
+        open=True,
+        # Recycle before Supabase idle closes
+        max_lifetime=60 * 25,
+        max_idle=60 * 5,
+    )
+    return _pool
 
 
 @contextmanager
 def db_conn() -> Iterator[Any]:
-    conn = _connect()
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+    pool = _get_pool()
+    with pool.connection() as conn:
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
 
 
 def execute(sql: str, params: tuple | dict | None = None) -> list[dict]:
@@ -56,6 +69,19 @@ def execute(sql: str, params: tuple | dict | None = None) -> list[dict]:
 
 def execute_one(sql: str, params: tuple | dict | None = None) -> Optional[dict]:
     rows = execute(sql, params)
+    return rows[0] if rows else None
+
+
+def execute_on(conn, sql: str, params: tuple | dict | None = None) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute(sql, params or ())
+        if cur.description is None:
+            return []
+        return list(cur.fetchall())
+
+
+def execute_one_on(conn, sql: str, params: tuple | dict | None = None) -> Optional[dict]:
+    rows = execute_on(conn, sql, params)
     return rows[0] if rows else None
 
 

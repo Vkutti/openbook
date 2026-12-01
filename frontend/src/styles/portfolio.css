@@ -2,37 +2,86 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-height: 0;
 }
 
 .ob-portfolio-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.ob-desk-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.ob-desk-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ob-desk-metrics {
+  display: flex;
+  flex-wrap: nowrap;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-sm);
+  background: color-mix(in srgb, var(--ob-surface) 88%, transparent);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.ob-desk-metrics .ob-metric {
+  flex: 1 1 0;
+  min-width: 132px;
+  padding: 10px 14px;
+  border-right: 1px solid var(--ob-border);
+  background: transparent;
+}
+
+.ob-desk-metrics .ob-metric:last-child {
+  border-right: 0;
+}
+
+.ob-desk-table-wrap {
+  overflow: auto;
+  max-height: min(420px, 48vh);
 }
 
 .ob-portfolio-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.95fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.95fr);
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
 }
 
-@media (max-width: 960px) {
-  .ob-portfolio-grid {
-    grid-template-columns: 1fr;
-  }
+.ob-portfolio-grid > .ob-panel {
+  min-height: 0;
 }
 
 .ob-portfolio-chart .ob-chart-frame {
   min-height: 220px;
 }
 
+.ob-portfolio-chart .ob-panel-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 240px;
+}
+
 .ob-sector-bars {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 4px 2px;
 }
 
 .ob-sector-row {
@@ -63,4 +112,10 @@
   font-size: 11px;
   margin: 4px;
   line-height: 1.4;
+}
+
+@media (max-width: 960px) {
+  .ob-portfolio-grid {
+    grid-template-columns: 1fr;
+  }
 }

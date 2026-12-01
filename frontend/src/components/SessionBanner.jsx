@@ -9,7 +9,7 @@ export default function SessionBanner({
   if (isReplay) {
     return (
       <div className="session-banner replay" role="status">
-        <div className="session-banner-title">Session replay</div>
+        <div className="session-banner-title">Session Replay</div>
         <div className="session-banner-sub">
           Replaying the most recent simulated session — not live. Use the scrubber to seek.
         </div>
@@ -42,7 +42,7 @@ export default function SessionBanner({
 
   return (
     <div className="session-banner closed" role="status">
-      <div className="session-banner-title">Market closed · opens 9:30 ET</div>
+      <div className="session-banner-title">Market Closed · Opens 9:30 ET</div>
       <div className="session-banner-countdown mono">{countdown}</div>
       <div className="session-banner-sub">Next open {when}</div>
     </div>

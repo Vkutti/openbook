@@ -9,4 +9,5 @@ uvicorn[standard]
 httpx
 PyYAML
 PyJWT
-psycopg[binary]
+psycopg[binary,pool]
+cryptography>=42

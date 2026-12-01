@@ -97,6 +97,63 @@ def _sync_account_from_trader(account: dict, trader: PaperTrader, symbol: str):
     account["shares"] = shares
 
 
+def _list_resting_orders(simulation, trader_id: str) -> list[dict]:
+    out = []
+    books = getattr(simulation.exchange, "books", None) or {}
+    for symbol, book in books.items():
+        side_map = getattr(book, "order_book", None) or {}
+        for side, levels in side_map.items():
+            side_s = side.name if hasattr(side, "name") else str(side)
+            for _price, orders in (levels or {}).items():
+                for order in orders:
+                    if getattr(order, "trader_id", None) != trader_id:
+                        continue
+                    rem = float(getattr(order, "remaining_quantity", 0) or 0)
+                    if rem <= 0:
+                        continue
+                    otype = getattr(order, "type", None)
+                    type_s = otype.name if hasattr(otype, "name") else str(otype or "LIMIT")
+                    out.append(
+                        {
+                            "id": f"{trader_id}:{symbol}:{getattr(order, 'id', id(order))}",
+                            "symbol": symbol,
+                            "side": side_s,
+                            "type": type_s,
+                            "quantity": float(getattr(order, "quantity", rem) or rem),
+                            "remaining": rem,
+                            "price": float(order.price) if getattr(order, "price", None) is not None else None,
+                            "client_order_id": None,
+                            "order_id": str(getattr(order, "id", "")),
+                        }
+                    )
+    return out
+
+
+def _persist_open_orders(account: dict, simulation, runs_dir=None):
+    user_id = account["user_id"]
+    resting = _list_resting_orders(simulation, user_id)
+    account["open_orders"] = resting
+    if _pg_enabled() and not str(user_id).startswith("user:"):
+        from api.paper_store import replace_open_orders
+
+        replace_open_orders(user_id, resting)
+    else:
+        save_account(account, runs_dir=runs_dir)
+
+
+def _recent_trades_for_trader(simulation, symbol: str, trader_id: str, after_len: int) -> list:
+    book = simulation.exchange.get_book(symbol)
+    history = list(getattr(book, "trade_history", []) or [])
+    new_trades = history[after_len:]
+    matched = []
+    for trade in new_trades:
+        buy_id = getattr(trade, "buy_trader_id", None)
+        sell_id = getattr(trade, "sell_trader_id", None)
+        if buy_id == trader_id or sell_id == trader_id:
+            matched.append(trade)
+    return matched
+
+
 def drain_inbound_orders(simulation, runs_dir=None, max_orders: int = 50) -> int:
     """Process pending paper orders. Returns count applied."""
     if _pg_enabled():
@@ -177,7 +234,29 @@ def _apply_order(simulation, order: dict, runs_dir=None, persist_fill_pg: bool =
     if account is None:
         return False
     trader = ensure_paper_trader(simulation, account)
-    symbol = (order.get("symbol") or simulation.primary_symbol).upper()
+    symbol = (order.get("symbol") or simulation.primary_symbol or "").upper()
+    if order.get("action") == "cancel":
+        # Align in-memory wallet with persisted cash before refunding reservations.
+        trader.money = float(account.get("cash") or 0)
+        if not symbol or symbol not in simulation.companies:
+            symbols = list(getattr(simulation.exchange, "books", {}).keys()) or [
+                simulation.primary_symbol
+            ]
+        else:
+            symbols = [symbol]
+        for sym in symbols:
+            if sym not in simulation.companies:
+                continue
+            cancelled = simulation.exchange.cancel_trader_orders(user_id, symbol=sym)
+            for order_obj in cancelled:
+                if hasattr(simulation, "_refund_order"):
+                    simulation._refund_order(order_obj)
+        account["cash"] = float(trader.money)
+        account["reserved_cash"] = 0.0
+        save_account(account, runs_dir=runs_dir)
+        _persist_open_orders(account, simulation, runs_dir=runs_dir)
+        return True
+
     if symbol not in simulation.companies:
         return False
     trader.symbol = symbol
@@ -198,39 +277,47 @@ def _apply_order(simulation, order: dict, runs_dir=None, persist_fill_pg: bool =
         if otype == OrderType.LIMIT and price is None:
             return False
         action = Action(side, float(price) if price is not None else None, qty, otype)
-        if order.get("action") == "cancel":
-            cancelled = simulation.exchange.cancel_trader_orders(user_id, symbol=symbol)
-            for order_obj in cancelled:
-                if hasattr(simulation, "_refund_order"):
-                    simulation._refund_order(order_obj)
-            account["cash"] = float(trader.money)
-            save_account(account, runs_dir=runs_dir)
-            return True
+
+        book = simulation.exchange.get_book(symbol)
+        hist_len = len(getattr(book, "trade_history", []) or [])
         simulation.submit_action(trader, action, simulation.current_tick)
+        # trader.shares after submit is symbol-local (reservations); restore multi-symbol total for sync
+        trades = _recent_trades_for_trader(simulation, symbol, user_id, hist_len)
         trader.shares = int(trader.shares) + other
         _sync_account_from_trader(account, trader, symbol)
-        fill = {
-            "tick": simulation.current_tick,
-            "symbol": symbol,
-            "side": side_s,
-            "type": type_s,
-            "quantity": qty,
-            "price": price,
-            "order_id": order.get("order_id"),
-        }
-        if persist_fill_pg and _pg_enabled():
-            from api.paper_store import append_fill
 
-            append_fill(user_id, fill)
-            # keep in-memory list short for response shape
+        fills = []
+        for trade in trades:
+            t_price = float(getattr(trade, "price", None) or price or 0)
+            t_qty = float(getattr(trade, "quantity", None) or 0)
+            if t_qty <= 0:
+                continue
+            buy_id = getattr(trade, "buy_trader_id", None)
+            fill_side = "BUY" if buy_id == user_id else "SELL"
+            fills.append(
+                {
+                    "tick": simulation.current_tick,
+                    "symbol": symbol,
+                    "side": fill_side,
+                    "type": type_s,
+                    "quantity": t_qty,
+                    "price": t_price,
+                    "order_id": order.get("order_id"),
+                }
+            )
+
+        if fills:
             account.setdefault("fills", [])
-            account["fills"].append(fill)
+            for fill in fills:
+                if persist_fill_pg and _pg_enabled():
+                    from api.paper_store import append_fill
+
+                    append_fill(user_id, fill)
+                account["fills"].append(fill)
             account["fills"] = account["fills"][-200:]
-        else:
-            account.setdefault("fills", [])
-            account["fills"].append(fill)
-            account["fills"] = account["fills"][-200:]
+
         save_account(account, runs_dir=runs_dir)
+        _persist_open_orders(account, simulation, runs_dir=runs_dir)
         return True
     except Exception:
         return False

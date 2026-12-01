@@ -11,7 +11,7 @@ export default function Headlines({ headlines = [], symbol }) {
 
   return (
     <div className="headlines">
-      {rows.length === 0 && <div className="empty muted">No headlines</div>}
+      {rows.length === 0 && <div className="empty muted">No Headlines</div>}
       {rows.map((h, i) => (
         <article className="headline" key={`${h.tick}-${h.kind}-${i}`}>
           <div className="headline-meta mono">

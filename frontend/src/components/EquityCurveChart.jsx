@@ -68,7 +68,7 @@ export default function EquityCurveChart({ points = [], loading }) {
             <Skeleton height="100%" />
           ) : (
             <EmptyState
-              title="No closed days yet"
+              title="No Closed Days Yet"
               detail="Equity curve fills from day_summary events as sim days close."
             />
           )}

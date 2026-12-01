@@ -86,10 +86,10 @@ export default function ActivityChart({ points = [], loading, error }) {
           {loading && !points.length ? (
             <Skeleton height="100%" />
           ) : error && !points.length ? (
-            <EmptyState title="Chart unavailable" detail={error} />
+            <EmptyState title="Chart Unavailable" detail={error} />
           ) : (
             <EmptyState
-              title="Waiting for market data"
+              title="Waiting for Market Data"
               detail="Composite mid series appears once live books publish prices."
             />
           )}

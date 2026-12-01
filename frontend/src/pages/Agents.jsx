@@ -32,7 +32,7 @@ export default function Agents() {
         </div>
         <div className="ob-overview-meta">
           <StatusPill tone={ag.error ? 'offline' : 'live'} pulse={!ag.error}>
-            {ag.error ? 'Backend offline' : 'Live strategies'}
+            {ag.error ? 'Backend Offline' : 'Live Strategies'}
           </StatusPill>
           <span className="muted mono" style={{ fontSize: 11 }}>
             Updated {updated}
@@ -45,19 +45,19 @@ export default function Agents() {
 
       {ag.error && <div className="ob-banner error">{ag.error}</div>}
 
-      <div className="ob-metrics-strip" aria-label="Strategy metrics">
-        <Metric label="Strategy types" value={ag.totals.types} format="int" hint="with fills" />
-        <Metric label="Fills" value={ag.totals.trades} format="int" hint="counted sides" />
-        <Metric label="Buy fills" value={ag.totals.buys} format="int" />
-        <Metric label="Sell fills" value={ag.totals.sells} format="int" />
-        <Metric label="Share volume" value={ag.totals.volume} format="int" />
-        <Metric label="Notional" value={ag.totals.notional} format="notional" hint="approx" />
+      <div className="ob-metrics-strip" aria-label="Strategy Metrics">
+        <Metric label="Strategy Types" value={ag.totals.types} format="int" hint="With Fills" />
+        <Metric label="Fills" value={ag.totals.trades} format="int" hint="Counted Sides" />
+        <Metric label="Buy Fills" value={ag.totals.buys} format="int" />
+        <Metric label="Sell Fills" value={ag.totals.sells} format="int" />
+        <Metric label="Share Volume" value={ag.totals.volume} format="int" />
+        <Metric label="Notional" value={ag.totals.notional} format="notional" hint="Approx" />
       </div>
 
       <div className="ob-agents-grid">
         <Panel
           className="ob-agents-main"
-          title="Ranked strategies"
+          title="Ranked Strategies"
           action={
             <div className="ob-tf-group" role="group" aria-label="Sort strategies">
               {SORTS.map((s) => (
@@ -77,7 +77,7 @@ export default function Agents() {
             <Skeleton height={280} />
           ) : !ag.ranked.length ? (
             <EmptyState
-              title="Waiting for fills"
+              title="Waiting for Fills"
               detail="Strategy rankings appear once the live tape records trades."
             />
           ) : (
@@ -91,7 +91,7 @@ export default function Agents() {
         </Panel>
 
         <Panel
-          title="Listings · jump to tape"
+          title="Listings · Jump to Tape"
           action={
             <div className="ob-tf-group ob-sector-chips" role="group" aria-label="Sector filter">
               {ag.sectors.map((sec) => (
@@ -108,7 +108,7 @@ export default function Agents() {
           }
         >
           {!ag.listings.length ? (
-            <EmptyState title="No listings" detail="Profile listings load from /live/listings." />
+            <EmptyState title="No Listings" detail="Profile listings load from /live/listings." />
           ) : (
             <div className="ob-agents-listings">
               {ag.listings.map((l) => (

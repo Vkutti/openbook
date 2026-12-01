@@ -19,7 +19,7 @@ export default function AgentRadar({
   const href = `/?symbol=${encodeURIComponent(terminalSymbol || 'ABC')}`
 
   if (!strategies.length) {
-    return <div className="empty muted">No fills yet</div>
+    return <div className="empty muted">No Fills Yet</div>
   }
 
   return (

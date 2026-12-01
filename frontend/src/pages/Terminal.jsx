@@ -186,7 +186,7 @@ export default function Terminal() {
                 seq {tick} · {session.sessionMode}
               </span>
             )}
-            {busy && <span className="pill muted">syncing</span>}
+            {busy && <span className="pill muted">Syncing</span>}
           </div>
         </div>
         <div className="quote-block mono">
@@ -217,7 +217,7 @@ export default function Terminal() {
 
         <div className="panel book-panel">
           <div className="panel-header">
-            <span>Order book</span>
+            <span>Order Book</span>
             <span className="mono">
               {fmtPrice(book?.best_bid)} / {fmtPrice(book?.best_ask)}
             </span>
@@ -229,7 +229,7 @@ export default function Terminal() {
 
         <div className="panel tape-panel">
           <div className="panel-header">
-            <span>Time & sales</span>
+            <span>Time & Sales</span>
             <span>{snapshot?.tape?.length || 0} recent</span>
           </div>
           <div className="panel-body">
@@ -240,7 +240,7 @@ export default function Terminal() {
         <div className="side-stack">
           <div className="panel">
             <div className="panel-header">
-              <span>Paper ticket</span>
+              <span>Paper Ticket</span>
             </div>
             <div className="panel-body">
               <OrderTicket symbol={symbol} book={book} />
@@ -256,7 +256,7 @@ export default function Terminal() {
           </div>
           <div className="panel">
             <div className="panel-header">
-              <span>{afterHours ? 'Day summary' : 'Agent radar'}</span>
+              <span>{afterHours ? 'Day Summary' : 'Agent Radar'}</span>
             </div>
             <div className="panel-body">
               {afterHours ? (

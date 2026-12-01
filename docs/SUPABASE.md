@@ -38,9 +38,15 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 # VITE_SUPABASE_ANON_KEY=...   # legacy fallback until early 2027
 ```
 
-`createClient` accepts the publishable key in place of anon. Auth user JWTs are unchanged — FastAPI still verifies them with `SUPABASE_JWT_SECRET`.
+`createClient` accepts the publishable key in place of anon. FastAPI verifies access tokens in this order:
 
-Without `DATABASE_URL` + `SUPABASE_JWT_SECRET`, the API stays on **file** auth (`runs/accounts/*.json`) for local/tests.
+1. **JWKS / ES256** — from `SUPABASE_JWKS_URL`, or if `SUPABASE_JWT_SECRET` is a `https://…/jwks.json` URL, or default `{SUPABASE_URL}/auth/v1/.well-known/jwks.json` (current Supabase signing keys).
+2. **HS256 JWT secret** — legacy shared secret (only when `SUPABASE_JWT_SECRET` is not a URL).
+3. **Auth API fallback** — `GET {SUPABASE_URL}/auth/v1/user` with publishable/anon/secret `apikey`.
+
+Without `DATABASE_URL` and a way to verify tokens, the API stays on **file** auth (`runs/accounts/*.json`) for local/tests.
+
+**Important:** Do not put the project UUID in `SUPABASE_JWT_SECRET`. For new projects, the JWKS URL is correct; for older HS256 projects, use Project Settings → API → JWT Secret.
 
 ## 4. Auth flow
 

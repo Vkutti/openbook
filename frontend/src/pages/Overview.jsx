@@ -10,7 +10,7 @@ import { fmtInt, fmtPct, fmtPrice, tickToLabel } from '../lib/format'
 
 function MoverTable({ rows }) {
   if (!rows.length) {
-    return <EmptyState title="No movers yet" detail="Prices appear once the live book publishes." />
+    return <EmptyState title="No Movers Yet" detail="Prices appear once the live book publishes." />
   }
   return (
     <div style={{ overflow: 'auto' }}>
@@ -75,12 +75,12 @@ export default function Overview() {
         </div>
         <div className="ob-overview-meta">
           <StatusPill tone={ov.connected ? 'live' : 'offline'} pulse={ov.connected}>
-            {ov.connected ? 'Backend connected' : 'Backend offline'}
+            {ov.connected ? 'Backend Connected' : 'Backend Offline'}
           </StatusPill>
           <StatusPill tone={ov.session?.is_open ? 'open' : 'closed'}>
             {ov.session?.is_open
-              ? `Session open · ${String(ov.session.phase || '').replaceAll('_', ' ')}`
-              : 'Session closed'}
+              ? `Session Open · ${String(ov.session.phase || '').replaceAll('_', ' ')}`
+              : 'Session Closed'}
           </StatusPill>
           <span className="muted mono" style={{ fontSize: 11 }}>
             Updated {updated}
@@ -91,27 +91,27 @@ export default function Overview() {
       {ov.error && <div className="ob-banner error">{ov.error}</div>}
 
       <div className="ob-metrics-strip" aria-label="Exchange metrics">
-        <Metric label="Traded volume" value={ov.metrics.totalVolume} format="int" hint="shares" />
+        <Metric label="Traded Volume" value={ov.metrics.totalVolume} format="int" hint="Shares" />
         <Metric
           label="Participants"
           value={ov.metrics.participants}
           format="int"
-          hint="agent accounts"
+          hint="Agent Accounts"
         />
-        <Metric label="Strategies" value={ov.metrics.agents} format="int" hint="active types" />
-        <Metric label="Executions" value={ov.metrics.trades} format="int" hint="fills" />
+        <Metric label="Strategies" value={ov.metrics.agents} format="int" hint="Active Types" />
+        <Metric label="Executions" value={ov.metrics.trades} format="int" hint="Fills" />
         <Metric
           label="Instruments"
           value={ov.metrics.activeInstruments}
           format="int"
-          hint={`of ${ov.metrics.instruments} listed`}
+          hint={`Of ${ov.metrics.instruments} Listed`}
         />
       </div>
 
       <div className="ob-overview-grid">
         <Panel
           className="ob-overview-chart"
-          title="Market activity · equal-weight composite mid"
+          title="Market Activity · Equal-Weight Composite Mid"
           action={
             <div className="ob-tf-group" role="group" aria-label="Chart timeframe">
               {ov.timeframes.map((tf) => (
@@ -137,7 +137,7 @@ export default function Overview() {
 
         <div className="ob-overview-movers">
           <Panel
-            title="Market movers"
+            title="Market Movers"
             action={
               <div className="ob-mover-tabs" role="tablist">
                 {[
@@ -162,28 +162,28 @@ export default function Overview() {
             <MoverTable rows={moverRows} />
           </Panel>
 
-          <Panel title="Exchange health">
+          <Panel title="Exchange Health">
             <div className="ob-health-grid">
               <div>
                 <div className="ob-health-label">Connectivity</div>
                 <div>{ov.connected ? 'Connected' : 'Offline'}</div>
               </div>
               <div>
-                <div className="ob-health-label">Session mode</div>
+                <div className="ob-health-label">Session Mode</div>
                 <div className="mono">{ov.session?.session_mode || '—'}</div>
               </div>
               <div>
-                <div className="ob-health-label">Sim tick</div>
+                <div className="ob-health-label">Sim Tick</div>
                 <div className="mono">
                   {worker.current_tick ?? ov.snapshot?.tick ?? '—'}
                 </div>
               </div>
               <div>
-                <div className="ob-health-label">Trading date</div>
+                <div className="ob-health-label">Trading Date</div>
                 <div className="mono">{worker.trading_date || ov.live?.day?.run_id || '—'}</div>
               </div>
               <div>
-                <div className="ob-health-label">WS clients</div>
+                <div className="ob-health-label">WS Clients</div>
                 <div className="mono">
                   {ov.health?.ws_clients ?? '—'} / {ov.health?.ws_limit ?? '—'}
                 </div>
@@ -197,9 +197,9 @@ export default function Overview() {
         </div>
 
         <div className="ob-overview-bottom">
-          <Panel title="Recent executions">
+          <Panel title="Recent Executions">
             {!ov.executions.length ? (
-              <EmptyState title="No recent fills" detail="Tape populates as agents trade." />
+              <EmptyState title="No Recent Fills" detail="Tape populates as agents trade." />
             ) : (
               <div style={{ overflow: 'auto' }}>
                 <table className="ob-table">
@@ -230,9 +230,9 @@ export default function Overview() {
             )}
           </Panel>
 
-          <Panel title="Live activity">
+          <Panel title="Live Activity">
             {!ov.activity.length ? (
-              <EmptyState title="Quiet tape" detail="Headlines and fills will appear here." />
+              <EmptyState title="Quiet Tape" detail="Headlines and fills will appear here." />
             ) : (
               <ul className="ob-feed-list">
                 {ov.activity.map((ev) => (

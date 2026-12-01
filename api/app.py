@@ -869,8 +869,13 @@ def auth_logout(response: Response):
     return {"ok": True}
 
 
+class MePatchBody(BaseModel):
+    username: Optional[str] = Field(default=None, min_length=2, max_length=32)
+
+
 @app.get("/me")
 def me(user: dict = Depends(current_user)):
+    # Identity only — wallet lives on /me/portfolio (avoid double DB load on boot).
     return {
         "ok": True,
         "user": {
@@ -880,6 +885,41 @@ def me(user: dict = Depends(current_user)):
             "auth": user.get("auth") or auth_mode(),
         },
         "seed": None,
+    }
+
+
+@app.patch("/me")
+def patch_me(body: MePatchBody, user: dict = Depends(current_user)):
+    if body.username is None:
+        raise HTTPException(status_code=400, detail="username required")
+    from api.paper_store import update_username, using_postgres
+
+    if auth_mode() == "supabase" and using_postgres():
+        acct = update_username(user["user_id"], body.username)
+        return {
+            "ok": True,
+            "user": {
+                "user_id": user["user_id"],
+                "username": acct["username"],
+                "email": user.get("email"),
+                "auth": user.get("auth") or auth_mode(),
+            },
+        }
+    # file-mode: update paper JSON username
+    account = load_paper_account(user["user_id"])
+    name = body.username.strip().lower()
+    account["username"] = name
+    from api.auth import save_paper_account
+
+    save_paper_account(account)
+    return {
+        "ok": True,
+        "user": {
+            "user_id": user["user_id"],
+            "username": name,
+            "email": user.get("email"),
+            "auth": user.get("auth") or auth_mode(),
+        },
     }
 
 
@@ -916,6 +956,7 @@ def me_portfolio(user: dict = Depends(current_user)):
             }
         )
     cash = float(account.get("cash") or 0)
+    reserved = float(account.get("reserved_cash") or 0)
     mtm = cash + securities
     return {
         "ok": True,
@@ -925,9 +966,12 @@ def me_portfolio(user: dict = Depends(current_user)):
         "equity": {
             "mtm": round(mtm, 2),
             "cash": round(cash, 2),
+            "reserved_cash": round(reserved, 2),
+            "buying_power": round(max(0.0, cash - reserved), 2),
             "securities_value": round(securities, 2),
         },
         "holdings": holdings,
+        "open_orders": account.get("open_orders") or [],
         "fills": (account.get("fills") or [])[-50:],
     }
 
@@ -936,6 +980,25 @@ def me_portfolio(user: dict = Depends(current_user)):
 def me_fills(user: dict = Depends(current_user)):
     account = load_paper_account(user["user_id"])
     return {"ok": True, "seed": None, "fills": account.get("fills") or []}
+
+
+@app.get("/me/orders")
+def me_orders(user: dict = Depends(current_user)):
+    from api.paper_store import list_open_orders, list_recent_inbound, using_postgres
+
+    if auth_mode() == "supabase" and using_postgres():
+        open_orders = list_open_orders(user["user_id"])
+        inbound = list_recent_inbound(user["user_id"])
+    else:
+        account = load_paper_account(user["user_id"])
+        open_orders = account.get("open_orders") or []
+        inbound = []
+    return {
+        "ok": True,
+        "seed": None,
+        "open_orders": open_orders,
+        "inbound": inbound,
+    }
 
 
 @app.post("/orders")
@@ -987,21 +1050,47 @@ def place_paper_order(body: OrderBody, user: dict = Depends(current_user)):
         "enqueued_at": time.time(),
     }
     enqueue_inbound(payload)
-    return {"ok": True, "order": payload, "seed": None}
+    return {"ok": True, "order": payload, "status": "queued", "seed": None}
 
 
 @app.delete("/orders/{order_id}")
-def cancel_paper_order(order_id: str, user: dict = Depends(current_user)):
-    # Cancel all resting for user (order_id recorded for audit)
+def cancel_paper_order(
+    order_id: str,
+    user: dict = Depends(current_user),
+    symbol: Optional[str] = Query(None, min_length=1, max_length=16),
+):
+    """Queue a cancel. Always mint a new inbound UUID — never reuse the submit id."""
+    sym = (symbol or "").upper() or None
+    if sym is None:
+        try:
+            from api.paper_store import list_open_orders, using_postgres
+
+            if using_postgres():
+                for o in list_open_orders(user["user_id"]):
+                    if (
+                        o.get("id") == order_id
+                        or o.get("order_id") == order_id
+                        or o.get("client_order_id") == order_id
+                        or str(o.get("id", "")).endswith(f":{order_id}")
+                    ):
+                        sym = o.get("symbol")
+                        break
+        except Exception:
+            pass
+    if not sym:
+        raise HTTPException(status_code=400, detail="symbol required to cancel")
+    cancel_id = str(_uuid.uuid4())
     payload = {
-        "order_id": order_id,
+        "order_id": cancel_id,
+        "client_order_id": order_id,
         "user_id": user["user_id"],
         "username": user["username"],
+        "symbol": sym,
         "action": "cancel",
         "enqueued_at": time.time(),
     }
     enqueue_inbound(payload)
-    return {"ok": True, "cancelled": order_id, "seed": None}
+    return {"ok": True, "cancelled": order_id, "cancel_id": cancel_id, "symbol": sym, "seed": None}
 
 
 def create_app(runs_dir: Optional[Path] = None):

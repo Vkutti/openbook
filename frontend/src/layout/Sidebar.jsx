@@ -11,7 +11,7 @@ export default function Sidebar() {
         </div>
         <div className="ob-brand-text">
           <div className="ob-brand-name">OpenBook</div>
-          <div className="ob-brand-sub">Simulated desk</div>
+          <div className="ob-brand-sub">Paper Desk</div>
         </div>
       </div>
 

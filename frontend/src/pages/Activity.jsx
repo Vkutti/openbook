@@ -92,11 +92,11 @@ export default function Activity() {
       </div>
 
       <div className="ob-portfolio-grid">
-        <Panel title="Public feed">
+        <Panel title="Public Feed">
           {loading && !feed.length ? (
             <Skeleton height={280} />
           ) : !feed.length ? (
-            <EmptyState title="Quiet tape" detail="Waiting for headlines and trades." />
+            <EmptyState title="Quiet Tape" detail="Waiting for headlines and trades." />
           ) : (
             <div className="ob-feed-scroll">
               {feed.map((e) => (
@@ -120,11 +120,11 @@ export default function Activity() {
           )}
         </Panel>
 
-        <Panel title="My paper fills">
+        <Panel title="My Paper Fills">
           {!user ? (
-            <EmptyState title="Sign in required" detail="Open Settings to enable private fill history." />
+            <EmptyState title="Sign In Required" detail="Open Account (top right) to enable private fill history." />
           ) : !fills.length ? (
-            <EmptyState title="No fills yet" detail="Place paper orders from the Terminal ticket." />
+            <EmptyState title="No Fills Yet" detail="Place paper orders from the Trade tab." />
           ) : (
             <div className="ob-feed-scroll">
               {[...fills].reverse().map((f, i) => (

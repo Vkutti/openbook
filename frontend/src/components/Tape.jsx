@@ -13,7 +13,7 @@ export default function Tape({ tape = [], symbol }) {
         <span>Sell</span>
       </div>
       <div className="tape-body">
-        {rows.length === 0 && <div className="empty muted">No prints yet</div>}
+        {rows.length === 0 && <div className="empty muted">No Prints Yet</div>}
         {rows.map((t, i) => (
           <div className="tape-row mono" key={`${t.tick}-${t.price}-${i}`}>
             <span className="muted">{tickToLabel(t.tick)}</span>

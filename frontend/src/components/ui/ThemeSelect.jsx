@@ -11,8 +11,8 @@ export default function ThemeSelect() {
       className={`ob-theme-toggle${isDark ? ' is-dark' : ' is-light'}`}
       role="switch"
       aria-checked={isDark}
-      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      title={isDark ? 'Light mode' : 'Dark mode'}
+      aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+      title={isDark ? 'Light Mode' : 'Dark Mode'}
       onClick={() => setPreference(isDark ? 'light' : 'dark')}
     >
       <span className="ob-theme-toggle-track" aria-hidden>

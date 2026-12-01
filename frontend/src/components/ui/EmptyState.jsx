@@ -1,4 +1,4 @@
-export default function EmptyState({ title = 'No data', detail }) {
+export default function EmptyState({ title = 'No Data', detail }) {
   return (
     <div className="ob-empty">
       <div className="ob-empty-title">{title}</div>
