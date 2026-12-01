@@ -1,16 +1,17 @@
 import { NavLink } from 'react-router-dom'
 import { NAV_ITEMS } from './nav'
 
-export default function Sidebar({ collapsed }) {
+/** Mobile drawer only — desktop nav lives in TopNav. */
+export default function Sidebar() {
   return (
-    <aside className="ob-sidebar" aria-label="Primary">
+    <aside className="ob-sidebar" aria-label="Mobile navigation">
       <div className="ob-brand">
         <div className="ob-brand-mark" aria-hidden>
           OB
         </div>
         <div className="ob-brand-text">
           <div className="ob-brand-name">OpenBook</div>
-          <div className="ob-brand-sub">Simulated exchange</div>
+          <div className="ob-brand-sub">Simulated desk</div>
         </div>
       </div>
 
@@ -21,7 +22,6 @@ export default function Sidebar({ collapsed }) {
             to={to}
             end={Boolean(end)}
             className={({ isActive }) => `ob-nav-item${isActive ? ' active' : ''}`}
-            title={collapsed ? label : undefined}
           >
             <Icon size={17} strokeWidth={1.75} />
             <span className="ob-nav-label">{label}</span>

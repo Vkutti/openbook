@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 
 export const NAV_ITEMS = [
-  { to: '/', label: 'Trading Terminal', icon: CandlestickChart, end: true },
+  { to: '/', label: 'Terminal', icon: CandlestickChart, end: true },
   { to: '/overview', label: 'Overview', icon: LayoutDashboard },
   { to: '/markets', label: 'Markets', icon: LineChart },
   { to: '/agents', label: 'Agents', icon: Bot },
@@ -19,8 +19,8 @@ export const NAV_ITEMS = [
 ]
 
 export const PAGE_TITLES = {
-  '/': 'Trading Terminal',
-  '/overview': 'Market Overview',
+  '/': 'Terminal',
+  '/overview': 'Overview',
   '/markets': 'Markets',
   '/agents': 'Agents',
   '/portfolio': 'Portfolio',

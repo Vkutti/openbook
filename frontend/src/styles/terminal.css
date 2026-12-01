@@ -81,6 +81,14 @@
 
 .live-dot.on {
   background: var(--bull);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bull) 22%, transparent);
+  animation: ob-pulse-dot 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot.on {
+    animation: none;
+  }
 }
 
 .run-list {
@@ -396,7 +404,7 @@
 }
 
 .agent-bar {
-  background: var(--accent);
+  background: var(--ob-muted);
 }
 
 .book-spread {

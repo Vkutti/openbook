@@ -12,9 +12,11 @@ import Settings from './pages/Settings'
 
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/motion.css'
 import './styles/components.css'
 import './styles/shell.css'
 import './styles/overview.css'
+import './styles/pages.css'
 import './styles/agents.css'
 import './styles/portfolio.css'
 

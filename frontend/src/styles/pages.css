@@ -1,0 +1,120 @@
+/* Shared page chrome for Markets / Activity / Settings / Portfolio headers */
+
+.ob-markets-page,
+.ob-activity-page,
+.ob-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ob-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ob-instrument-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ob-instrument-detail p {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--ob-text);
+}
+
+.ob-detail-block-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ob-muted);
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+
+.ob-rival-chip {
+  margin-right: 8px;
+  margin-bottom: 4px;
+  background: var(--ob-elevated);
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-sm);
+  padding: 3px 8px;
+  cursor: pointer;
+  color: var(--ob-text);
+  font-family: var(--ob-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  transition: border-color var(--ob-transition), background var(--ob-transition);
+}
+
+.ob-rival-chip:hover {
+  border-color: var(--ob-border-strong);
+  background: var(--ob-hover);
+}
+
+.ob-table tbody tr.is-selected td {
+  background: var(--ob-accent-soft);
+}
+
+.ob-table tbody tr.is-clickable {
+  cursor: pointer;
+}
+
+.ob-feed-scroll {
+  max-height: 520px;
+  overflow: auto;
+}
+
+.ob-event-row {
+  display: grid;
+  grid-template-columns: 72px 72px minmax(0, 1fr);
+  gap: 8px;
+  padding: 9px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ob-border) 70%, transparent);
+  font-size: 12px;
+  align-items: start;
+  transition: background var(--ob-transition);
+}
+
+.ob-event-row:hover {
+  background: var(--ob-hover);
+}
+
+.ob-event-row.is-fill {
+  grid-template-columns: 64px 48px minmax(0, 1fr);
+}
+
+.ob-event-kind {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 650;
+  color: var(--ob-muted);
+  padding-top: 2px;
+}
+
+.ob-settings-form,
+.ob-settings-account {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 380px;
+  padding: 14px;
+}
+
+.ob-settings-account {
+  max-width: none;
+}
+
+.ob-settings-identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

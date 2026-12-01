@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'react'
-import {
-  ColorType,
-  CrosshairMode,
-  LineSeries,
-  createChart,
-} from 'lightweight-charts'
+import { AreaSeries, createChart } from 'lightweight-charts'
 import { useTheme } from '../../theme/ThemeProvider'
 import { tickToLabel } from '../../lib/format'
 import EmptyState from '../ui/EmptyState'
 import Skeleton from '../ui/Skeleton'
+import {
+  applySeriesData,
+  areaSeriesOptions,
+  attachResizeObserver,
+  baseChartOptions,
+  dedupePoints,
+} from '../charts/chartTheme'
 
 function formatAxisTime(t, live) {
   if (live) {
@@ -23,157 +25,76 @@ export default function ActivityChart({ points = [], loading, error }) {
   const containerRef = useRef(null)
   const chartRef = useRef(null)
   const seriesRef = useRef(null)
+  const dataStateRef = useRef(null)
   const { resolved } = useTheme()
 
   useEffect(() => {
     if (!containerRef.current) return undefined
 
     const chart = createChart(containerRef.current, {
-      layout: {
-        background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: getComputedStyle(document.documentElement)
-          .getPropertyValue('--ob-chart-text')
-          .trim(),
-        fontFamily: 'JetBrains Mono, monospace',
-        fontSize: 11,
-      },
+      ...baseChartOptions(containerRef.current, { timeVisible: true }),
       localization: {
         timeFormatter: (t) => formatAxisTime(t, chartRef.current?._obLive),
         priceFormatter: (p) => p.toFixed(2),
       },
-      grid: {
-        vertLines: {
-          color: getComputedStyle(document.documentElement)
-            .getPropertyValue('--ob-chart-grid')
-            .trim(),
-        },
-        horzLines: {
-          color: getComputedStyle(document.documentElement)
-            .getPropertyValue('--ob-chart-grid')
-            .trim(),
-        },
-      },
-      rightPriceScale: {
-        borderColor: getComputedStyle(document.documentElement)
-          .getPropertyValue('--ob-border')
-          .trim(),
-        scaleMargins: { top: 0.1, bottom: 0.12 },
-      },
       timeScale: {
-        borderColor: getComputedStyle(document.documentElement)
-          .getPropertyValue('--ob-border')
-          .trim(),
-        timeVisible: true,
-        secondsVisible: false,
+        ...baseChartOptions(containerRef.current).timeScale,
         tickMarkFormatter: (t) => formatAxisTime(t, chartRef.current?._obLive),
       },
-      crosshair: {
-        mode: CrosshairMode.Magnet,
-        vertLine: {
-          color: getComputedStyle(document.documentElement)
-            .getPropertyValue('--ob-chart')
-            .trim(),
-          labelBackgroundColor: getComputedStyle(document.documentElement)
-            .getPropertyValue('--ob-elevated')
-            .trim(),
-        },
-        horzLine: {
-          color: getComputedStyle(document.documentElement)
-            .getPropertyValue('--ob-chart-secondary')
-            .trim(),
-          labelBackgroundColor: getComputedStyle(document.documentElement)
-            .getPropertyValue('--ob-elevated')
-            .trim(),
-        },
-      },
-      width: containerRef.current.clientWidth,
-      height: containerRef.current.clientHeight || 320,
     })
 
-    const series = chart.addSeries(LineSeries, {
-      color: getComputedStyle(document.documentElement)
-        .getPropertyValue('--ob-chart')
-        .trim(),
-      lineWidth: 2,
-      priceLineVisible: false,
-      lastValueVisible: true,
-    })
-
+    const series = chart.addSeries(AreaSeries, areaSeriesOptions())
     chartRef.current = chart
     seriesRef.current = series
+    dataStateRef.current = null
 
-    let raf = 0
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(() => {
-        if (!containerRef.current || !chartRef.current) return
-        chart.applyOptions({
-          width: containerRef.current.clientWidth,
-          height: containerRef.current.clientHeight || 320,
-        })
-      })
-    })
-    ro.observe(containerRef.current)
+    const detachRo = attachResizeObserver(containerRef.current, chart, 320)
 
     return () => {
-      cancelAnimationFrame(raf)
-      ro.disconnect()
+      detachRo()
       chart.remove()
       chartRef.current = null
       seriesRef.current = null
+      dataStateRef.current = null
     }
   }, [resolved])
 
   useEffect(() => {
-    if (!seriesRef.current) return
+    if (!seriesRef.current || !chartRef.current) return
     const live = points.some((p) => Number(p.tick) > 1e9)
-    if (chartRef.current) {
-      chartRef.current._obLive = live
-      chartRef.current.timeScale().applyOptions({ secondsVisible: live })
-    }
-    const data = []
-    let last = -Infinity
+    chartRef.current._obLive = live
+    chartRef.current.timeScale().applyOptions({ secondsVisible: live })
+
+    const raw = []
     for (const p of points) {
       if (p.value == null) continue
-      const t = Number(p.tick)
-      if (t < last) continue
-      if (t === last && data.length) {
-        data[data.length - 1] = { time: t, value: Number(p.value) }
-        continue
-      }
-      data.push({ time: t, value: Number(p.value) })
-      last = t
+      raw.push({ time: Number(p.tick), value: Number(p.value) })
     }
-    seriesRef.current.setData(data)
-    chartRef.current?.timeScale().fitContent()
+    const data = dedupePoints(raw)
+    applySeriesData(seriesRef.current, chartRef.current, data, dataStateRef, {
+      liveScroll: live,
+    })
   }, [points, resolved])
 
-  if (loading && !points.length) {
-    return (
-      <div className="ob-chart-frame">
-        <Skeleton height="100%" />
-      </div>
-    )
-  }
+  const showOverlay = (loading && !points.length) || (error && !points.length) || !points.length
 
-  if (error && !points.length) {
-    return (
-      <div className="ob-chart-frame">
-        <EmptyState title="Chart unavailable" detail={error} />
-      </div>
-    )
-  }
-
-  if (!points.length) {
-    return (
-      <div className="ob-chart-frame">
-        <EmptyState
-          title="Waiting for market data"
-          detail="Composite mid series appears once live books publish prices."
-        />
-      </div>
-    )
-  }
-
-  return <div className="ob-chart-frame" ref={containerRef} />
+  return (
+    <div className="ob-chart-frame ob-chart-frame-stable">
+      <div className="ob-chart-canvas" ref={containerRef} />
+      {showOverlay && (
+        <div className="ob-chart-overlay">
+          {loading && !points.length ? (
+            <Skeleton height="100%" />
+          ) : error && !points.length ? (
+            <EmptyState title="Chart unavailable" detail={error} />
+          ) : (
+            <EmptyState
+              title="Waiting for market data"
+              detail="Composite mid series appears once live books publish prices."
+            />
+          )}
+        </div>
+      )}
+    </div>
+  )
 }

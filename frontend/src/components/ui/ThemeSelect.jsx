@@ -1,30 +1,25 @@
-import { Monitor, Moon, Sun } from 'lucide-react'
+import { Moon, Sun } from 'lucide-react'
 import { useTheme } from '../../theme/ThemeProvider'
 
-const OPTIONS = [
-  { id: 'light', label: 'Light', icon: Sun },
-  { id: 'dark', label: 'Dark', icon: Moon },
-  { id: 'system', label: 'System', icon: Monitor },
-]
-
 export default function ThemeSelect() {
-  const { preference, setPreference } = useTheme()
+  const { resolved, setPreference } = useTheme()
+  const isDark = resolved === 'dark'
 
   return (
-    <div className="ob-theme-select" role="group" aria-label="Theme">
-      {OPTIONS.map(({ id, label, icon: Icon }) => (
-        <button
-          key={id}
-          type="button"
-          className={`ob-theme-btn${preference === id ? ' active' : ''}`}
-          aria-pressed={preference === id}
-          title={label}
-          onClick={() => setPreference(id)}
-        >
-          <Icon size={15} strokeWidth={1.75} />
-          <span className="ob-theme-label">{label}</span>
-        </button>
-      ))}
-    </div>
+    <button
+      type="button"
+      className={`ob-theme-toggle${isDark ? ' is-dark' : ' is-light'}`}
+      role="switch"
+      aria-checked={isDark}
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      title={isDark ? 'Light mode' : 'Dark mode'}
+      onClick={() => setPreference(isDark ? 'light' : 'dark')}
+    >
+      <span className="ob-theme-toggle-track" aria-hidden>
+        <Sun size={12} strokeWidth={2} className="ob-theme-icon-sun" />
+        <Moon size={12} strokeWidth={2} className="ob-theme-icon-moon" />
+        <span className="ob-theme-toggle-thumb" />
+      </span>
+    </button>
   )
 }

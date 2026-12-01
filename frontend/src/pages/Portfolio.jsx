@@ -27,11 +27,7 @@ export default function Portfolio() {
     <div className="ob-portfolio-page">
       <div className="ob-portfolio-header">
         <div>
-          <div className="ob-overview-kicker">Midnight Exchange · simulated desk</div>
           <h1 className="ob-overview-title">Portfolio</h1>
-          <div className="ob-overview-sub">
-            {pf.data?.label || 'Aggregate mark-to-market across all agents — not a user account.'}
-          </div>
         </div>
         <div className="ob-overview-meta">
           <StatusPill tone={pf.error ? 'offline' : 'live'} pulse={!pf.error}>

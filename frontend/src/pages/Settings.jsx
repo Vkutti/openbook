@@ -25,22 +25,20 @@ export default function Settings() {
   }
 
   return (
-    <div className="ob-settings-page" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div>
-        <div className="ob-overview-kicker">OpenBook · session</div>
+    <div className="ob-settings-page">
+      <div className="ob-page-header">
         <h1 className="ob-overview-title">Settings</h1>
-        <div className="ob-overview-sub">
-          Local paper-trading auth. First login creates an account with $100k buying power.
-        </div>
       </div>
 
       <Panel title="Account">
         {loading ? (
           <div className="muted">Checking session…</div>
         ) : user ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <StatusPill tone="live">Signed in</StatusPill>
+          <div className="ob-settings-account">
+            <div className="ob-settings-identity">
+              <StatusPill tone="live" pulse>
+                Signed in
+              </StatusPill>
               <span className="mono">{user.username}</span>
               <span className="muted mono">{user.user_id}</span>
             </div>
@@ -51,12 +49,12 @@ export default function Settings() {
                 {fmtNotional(portfolio.equity.securities_value)}
               </div>
             )}
-            <button type="button" className="ob-ticket-submit" onClick={() => logout()}>
+            <button type="button" className="ob-ticket-submit" onClick={() => logout()} style={{ maxWidth: 200 }}>
               Sign out
             </button>
           </div>
         ) : (
-          <form onSubmit={onLogin} style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 360 }}>
+          <form onSubmit={onLogin} className="ob-settings-form">
             <label className="ob-ticket-field">
               Username
               <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />

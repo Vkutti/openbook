@@ -156,21 +156,13 @@ export function useLive(enabled) {
   const change =
     referencePrice && lastPrice != null ? lastPrice / referencePrice - 1 : null
 
-  const chartSeries = useMemo(() => {
-    if (!series) return null
-    return {
-      ...series,
-      points: (series.points || []).map((p) => ({ ...p })),
-    }
-  }, [series])
-
   return {
     status,
     symbol,
     setSymbol,
     symbols,
     snapshot,
-    series: chartSeries,
+    series,
     strategies,
     book,
     lastPrice,

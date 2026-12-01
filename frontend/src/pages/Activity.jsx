@@ -77,13 +77,9 @@ export default function Activity() {
   }, [snapshot, source])
 
   return (
-    <div className="ob-activity-page" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div>
-        <div className="ob-overview-kicker">OpenBook · tape & narrative</div>
+    <div className="ob-activity-page">
+      <div className="ob-page-header">
         <h1 className="ob-overview-title">Activity</h1>
-        <div className="ob-overview-sub">
-          Headlines and public fills from the live day. Private paper fills appear when signed in.
-        </div>
       </div>
       {error && <div className="ob-banner error">{error}</div>}
 
@@ -102,21 +98,11 @@ export default function Activity() {
           ) : !feed.length ? (
             <EmptyState title="Quiet tape" detail="Waiting for headlines and trades." />
           ) : (
-            <div style={{ maxHeight: 520, overflow: 'auto' }}>
+            <div className="ob-feed-scroll">
               {feed.map((e) => (
-                <div
-                  key={e.id}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '72px 72px minmax(0, 1fr)',
-                    gap: 8,
-                    padding: '8px 4px',
-                    borderBottom: '1px solid var(--ob-border)',
-                    fontSize: 12,
-                  }}
-                >
+                <div key={e.id} className="ob-event-row">
                   <span className="mono muted">{tickToLabel(e.tick)}</span>
-                  <span className="mono muted">{e.kind}</span>
+                  <span className="ob-event-kind">{e.kind}</span>
                   <div>
                     <div>
                       {e.symbol ? (
@@ -140,19 +126,9 @@ export default function Activity() {
           ) : !fills.length ? (
             <EmptyState title="No fills yet" detail="Place paper orders from the Terminal ticket." />
           ) : (
-            <div style={{ maxHeight: 520, overflow: 'auto' }}>
+            <div className="ob-feed-scroll">
               {[...fills].reverse().map((f, i) => (
-                <div
-                  key={`${f.order_id || i}-${f.tick}`}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '64px 48px minmax(0, 1fr)',
-                    gap: 8,
-                    padding: '8px 4px',
-                    borderBottom: '1px solid var(--ob-border)',
-                    fontSize: 12,
-                  }}
-                >
+                <div key={`${f.order_id || i}-${f.tick}`} className="ob-event-row is-fill">
                   <span className="mono muted">{tickToLabel(f.tick)}</span>
                   <span className={f.side === 'BUY' ? 'bull' : 'bear'}>{f.side}</span>
                   <div className="mono">

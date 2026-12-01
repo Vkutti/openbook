@@ -13,13 +13,36 @@ body,
 
 body {
   font-family: var(--ob-font-sans);
-  background: var(--ob-bg);
+  background-color: var(--ob-bg);
   color: var(--ob-text);
   font-size: 14px;
   line-height: 1.45;
+  letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   transition: background-color var(--ob-transition), color var(--ob-transition);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, var(--ob-glow), transparent 55%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ob-bg) 94%, #16181d) 0%, var(--ob-bg) 40%);
+  background-attachment: fixed;
+}
+
+body::before {
+  content: '';
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-image:
+    linear-gradient(var(--ob-grain) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ob-grain) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 85% 70% at 50% 20%, #000 15%, transparent 72%);
+}
+
+#root {
+  position: relative;
+  z-index: 1;
 }
 
 button,
@@ -46,6 +69,7 @@ a {
 .mono {
   font-family: var(--ob-font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 .bull {
@@ -60,6 +84,19 @@ a {
   color: var(--ob-muted);
 }
 
+.ticker {
+  font-family: var(--ob-font-mono);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--ob-text);
+}
+
+.ticker:hover {
+  color: var(--ob-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -72,4 +109,14 @@ a {
 
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

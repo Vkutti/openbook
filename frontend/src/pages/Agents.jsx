@@ -28,12 +28,7 @@ export default function Agents() {
     <div className="ob-agents-page">
       <div className="ob-agents-header">
         <div>
-          <div className="ob-overview-kicker">Midnight Exchange · strategy flow</div>
           <h1 className="ob-overview-title">Agents</h1>
-          <div className="ob-overview-sub">
-            Public strategy aggregates from the live CLOB — who is moving the book. No wallets or
-            named trader ids.
-          </div>
         </div>
         <div className="ob-overview-meta">
           <StatusPill tone={ag.error ? 'offline' : 'live'} pulse={!ag.error}>

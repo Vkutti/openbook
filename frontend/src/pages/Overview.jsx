@@ -71,10 +71,7 @@ export default function Overview() {
     <div className="ob-overview">
       <div className="ob-overview-header">
         <div>
-          <div className="ob-overview-kicker">Midnight Exchange · public tape</div>
-          <div className="ob-overview-sub" style={{ marginTop: 2 }}>
-            Equal-weight composite and session stats from the live CLOB — not fabricated demo data.
-          </div>
+          <h1 className="ob-overview-title">Overview</h1>
         </div>
         <div className="ob-overview-meta">
           <StatusPill tone={ov.connected ? 'live' : 'offline'} pulse={ov.connected}>

@@ -1,0 +1,121 @@
+/* High-impact page orchestration — CSS only, respect reduced motion */
+
+@keyframes ob-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ob-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ob-pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
+}
+
+.ob-page-enter > * {
+  animation: ob-fade-up var(--ob-transition-slow) both;
+}
+
+.ob-page-enter > *:nth-child(1) {
+  animation-delay: 40ms;
+}
+.ob-page-enter > *:nth-child(2) {
+  animation-delay: 90ms;
+}
+.ob-page-enter > *:nth-child(3) {
+  animation-delay: 140ms;
+}
+.ob-page-enter > *:nth-child(4) {
+  animation-delay: 190ms;
+}
+.ob-page-enter > *:nth-child(5) {
+  animation-delay: 240ms;
+}
+.ob-page-enter > *:nth-child(6) {
+  animation-delay: 290ms;
+}
+
+.ob-metrics-strip .ob-metric {
+  animation: ob-fade-up var(--ob-transition-slow) both;
+}
+.ob-metrics-strip .ob-metric:nth-child(1) {
+  animation-delay: 80ms;
+}
+.ob-metrics-strip .ob-metric:nth-child(2) {
+  animation-delay: 120ms;
+}
+.ob-metrics-strip .ob-metric:nth-child(3) {
+  animation-delay: 160ms;
+}
+.ob-metrics-strip .ob-metric:nth-child(4) {
+  animation-delay: 200ms;
+}
+.ob-metrics-strip .ob-metric:nth-child(5) {
+  animation-delay: 240ms;
+}
+.ob-metrics-strip .ob-metric:nth-child(6) {
+  animation-delay: 280ms;
+}
+
+.ob-status-live .ob-status-dot,
+.ob-status-pill[data-pulse='true'] .ob-status-dot {
+  animation: ob-pulse-dot 1.8s ease-in-out infinite;
+}
+
+.ob-nav-item {
+  transition:
+    background var(--ob-transition),
+    color var(--ob-transition),
+    border-color var(--ob-transition),
+    transform var(--ob-transition);
+}
+
+.ob-nav-item:hover {
+  transform: translateX(2px);
+}
+
+.ob-nav-item.active:hover {
+  transform: none;
+}
+
+.ob-panel {
+  transition: border-color var(--ob-transition), box-shadow var(--ob-transition);
+}
+
+.ob-panel:hover {
+  border-color: var(--ob-border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-page-enter > *,
+  .ob-metrics-strip .ob-metric {
+    animation: none;
+  }
+  .ob-status-live .ob-status-dot,
+  .ob-status-pill[data-pulse='true'] .ob-status-dot {
+    animation: none;
+  }
+  .ob-nav-item:hover {
+    transform: none;
+  }
+}

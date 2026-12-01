@@ -1,13 +1,11 @@
-import { Menu, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
+import { Menu, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import StatusPill from '../components/ui/StatusPill'
 import ThemeSelect from '../components/ui/ThemeSelect'
+import { NAV_ITEMS } from './nav'
 
 export default function TopNav({
-  title,
-  collapsed,
-  onToggleCollapse,
   mobileOpen,
   onToggleMobile,
   symbols = [],
@@ -30,28 +28,38 @@ export default function TopNav({
 
   return (
     <header className="ob-topnav">
-      <div className="ob-topnav-left">
-        <button
-          type="button"
-          className="ob-collapse-btn ob-collapse-desktop"
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          onClick={onToggleCollapse}
-        >
-          {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-        </button>
+      <div className="ob-topnav-brand">
         <button
           type="button"
           className="ob-collapse-btn ob-collapse-mobile"
           aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
           onClick={onToggleMobile}
         >
-          <Menu size={16} />
+          {mobileOpen ? <X size={16} /> : <Menu size={16} />}
         </button>
-        <h1 className="ob-page-title">{title}</h1>
+        <Link to="/" className="ob-brand-inline" aria-label="OpenBook home">
+          <span className="ob-brand-mark" aria-hidden>
+            OB
+          </span>
+          <span className="ob-brand-name">OpenBook</span>
+        </Link>
       </div>
 
+      <nav className="ob-nav-horizontal" aria-label="Primary">
+        {NAV_ITEMS.map(({ to, label, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={Boolean(end)}
+            className={({ isActive }) => `ob-nav-link${isActive ? ' active' : ''}`}
+          >
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+
       <div className="ob-topnav-center">
-        <div className="ob-search" role="search">
+        <div className="ob-search ob-search-wide" role="search">
           <Search size={15} strokeWidth={1.75} aria-hidden />
           <input
             value={query}
@@ -87,7 +95,7 @@ export default function TopNav({
 
       <div className="ob-topnav-right">
         <StatusPill tone={connected ? 'live' : 'offline'} pulse={connected}>
-          {connected ? 'Connected' : 'Offline'}
+          {connected ? 'Live' : 'Offline'}
         </StatusPill>
         <StatusPill tone={sessionTone}>{sessionLabel}</StatusPill>
         <ThemeSelect />

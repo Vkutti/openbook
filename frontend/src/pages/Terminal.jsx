@@ -209,8 +209,8 @@ export default function Terminal() {
             <PriceChart
               series={series}
               tick={tick}
-              auctions={series?.auctions || []}
-              halts={series?.halts || []}
+              auctions={series?.auctions}
+              halts={series?.halts}
             />
           </div>
         </div>

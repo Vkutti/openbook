@@ -1,7 +1,7 @@
 .ob-overview {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .ob-overview-header {
@@ -10,27 +10,31 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  padding-bottom: 2px;
 }
 
 .ob-overview-kicker {
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ob-muted);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .ob-overview-title {
   margin: 2px 0 0;
-  font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-family: var(--ob-font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 .ob-overview-sub {
-  margin-top: 4px;
-  font-size: 12px;
+  margin-top: 5px;
+  font-size: 13px;
   color: var(--ob-muted);
+  max-width: 52ch;
+  line-height: 1.45;
 }
 
 .ob-overview-meta {
@@ -97,6 +101,28 @@
   height: 100%;
   min-height: 300px;
   padding: 4px 4px 8px;
+  position: relative;
+}
+
+.ob-chart-frame-stable {
+  padding: 0;
+}
+
+.ob-chart-canvas {
+  position: absolute;
+  inset: 0;
+  min-height: 280px;
+}
+
+.ob-chart-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--ob-surface) 88%, transparent);
+  z-index: 2;
+  pointer-events: none;
 }
 
 .ob-mover-tabs {
@@ -153,11 +179,11 @@
 }
 
 .ob-feed-type.is-trade {
-  color: var(--ob-accent);
+  color: var(--ob-text);
 }
 
 .ob-feed-type.is-headline {
-  color: var(--ob-chart-secondary);
+  color: var(--ob-muted);
 }
 
 .ob-feed-label {

@@ -1,18 +1,15 @@
 import { useEffect, useRef } from 'react'
-import {
-  createChart,
-  ColorType,
-  CrosshairMode,
-  LineSeries,
-  createSeriesMarkers,
-} from 'lightweight-charts'
+import { AreaSeries, createChart, createSeriesMarkers } from 'lightweight-charts'
 import { tickToLabel } from '../lib/format'
 import { useTheme } from '../theme/ThemeProvider'
-
-function cssVar(name, fallback) {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return v || fallback
-}
+import {
+  applySeriesData,
+  areaSeriesOptions,
+  attachResizeObserver,
+  baseChartOptions,
+  cssVar,
+  dedupePoints,
+} from './charts/chartTheme'
 
 function nearestTime(times, target) {
   if (!times.length) return null
@@ -37,101 +34,71 @@ function formatChartTime(t, live) {
   return tickToLabel(t)
 }
 
-/** Chart x-axis: wall-clock seconds for live pulse points; sim tick for batch. */
 function pointTime(p) {
   if (p.wall_ts != null && Number(p.wall_ts) > 1e9) {
     return Math.floor(Number(p.wall_ts))
   }
-  // live_seq gives unique ascending times within the same sim minute
   if (p.live_seq != null) {
     return Number(p.tick) * 1_000_000 + Number(p.live_seq)
   }
   return Number(p.tick)
 }
 
-export default function PriceChart({ series, tick, auctions = [], halts = [] }) {
+const EMPTY = []
+
+export default function PriceChart({ series, tick, auctions = EMPTY, halts = EMPTY }) {
   const containerRef = useRef(null)
   const chartRef = useRef(null)
   const lineRef = useRef(null)
   const markersRef = useRef(null)
+  const dataStateRef = useRef(null)
+  const symbolKeyRef = useRef(null)
+  const userZoomedRef = useRef(false)
   const { resolved } = useTheme()
 
   useEffect(() => {
     if (!containerRef.current) return undefined
     const chart = createChart(containerRef.current, {
-      layout: {
-        background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: cssVar('--ob-chart-text', '#8493A5'),
-        fontFamily: 'JetBrains Mono, monospace',
-        fontSize: 11,
-        attributionLogo: false,
-      },
+      ...baseChartOptions(containerRef.current),
       localization: {
         timeFormatter: (t) => formatChartTime(t, chartRef.current?._obLive),
         priceFormatter: (p) => p.toFixed(2),
       },
-      grid: {
-        vertLines: { color: cssVar('--ob-chart-grid', '#1A2531') },
-        horzLines: { color: cssVar('--ob-chart-grid', '#1A2531') },
-      },
-      rightPriceScale: {
-        borderColor: cssVar('--ob-border', '#263442'),
-        scaleMargins: { top: 0.12, bottom: 0.12 },
-      },
       timeScale: {
-        borderColor: cssVar('--ob-border', '#263442'),
-        timeVisible: true,
-        secondsVisible: false,
+        ...baseChartOptions(containerRef.current).timeScale,
         tickMarkFormatter: (t) => formatChartTime(t, chartRef.current?._obLive),
       },
-      crosshair: {
-        mode: CrosshairMode.Magnet,
-        vertLine: {
-          color: cssVar('--ob-chart', '#3B82F6'),
-          labelBackgroundColor: cssVar('--ob-elevated', '#1A2531'),
-        },
-        horzLine: {
-          color: cssVar('--ob-chart', '#3B82F6'),
-          labelBackgroundColor: cssVar('--ob-elevated', '#1A2531'),
-        },
-      },
-      autoSize: true,
-      width: containerRef.current.clientWidth || undefined,
-      height: Math.max(containerRef.current.clientHeight || 0, 200) || 280,
     })
 
-    const line = chart.addSeries(LineSeries, {
-      color: cssVar('--ob-chart', '#3B82F6'),
-      lineWidth: 2,
-      priceLineVisible: false,
-      lastValueVisible: true,
-    })
-
+    const line = chart.addSeries(AreaSeries, areaSeriesOptions())
     chartRef.current = chart
     lineRef.current = line
     markersRef.current = createSeriesMarkers(line, [])
+    dataStateRef.current = null
+    userZoomedRef.current = false
+    let ignoreRange = 0
 
-    let raf = 0
-    const ro = new ResizeObserver(() => {
-      if (!containerRef.current) return
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(() => {
-        if (!containerRef.current || !chartRef.current) return
-        chart.applyOptions({
-          width: containerRef.current.clientWidth,
-          height: containerRef.current.clientHeight || 360,
-        })
-      })
-    })
-    ro.observe(containerRef.current)
+    const onRange = () => {
+      if (Date.now() < ignoreRange) return
+      userZoomedRef.current = true
+    }
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onRange)
+    // Expose a quiet window after programmatic fit/scroll
+    chartRef.current = chart
+    chart._obQuietZoom = (ms = 400) => {
+      ignoreRange = Date.now() + ms
+    }
+
+    const detachRo = attachResizeObserver(containerRef.current, chart, 360)
 
     return () => {
-      cancelAnimationFrame(raf)
-      ro.disconnect()
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange)
+      detachRo()
       chart.remove()
       chartRef.current = null
       lineRef.current = null
       markersRef.current = null
+      dataStateRef.current = null
     }
   }, [resolved])
 
@@ -143,7 +110,15 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
       chartRef.current.timeScale().applyOptions({ secondsVisible: live })
     }
 
-    const data = series.points
+    const symbolKey = series.symbol || series.points[0]?.symbol || ''
+    const symbolChanged = symbolKeyRef.current !== symbolKey
+    if (symbolChanged) {
+      symbolKeyRef.current = symbolKey
+      dataStateRef.current = null
+      userZoomedRef.current = false
+    }
+
+    const raw = series.points
       .map((p) => {
         const value = p.mid ?? p.last
         if (value == null) return null
@@ -151,23 +126,14 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
       })
       .filter(Boolean)
 
-    // Keep ascending unique times; same-second live prints replace the tip so the line moves
-    const dedup = []
-    let lastT = -Infinity
-    for (const pt of data) {
-      if (pt.time < lastT) continue
-      if (pt.time === lastT && dedup.length) {
-        dedup[dedup.length - 1] = pt
-        continue
-      }
-      dedup.push(pt)
-      lastT = pt.time
-    }
-    lineRef.current.setData(dedup)
-    const times = dedup.map((p) => p.time)
+    const dedup = dedupePoints(raw)
+    applySeriesData(lineRef.current, chartRef.current, dedup, dataStateRef, {
+      forceFit: symbolChanged,
+      liveScroll: live && !userZoomedRef.current,
+    })
 
+    const times = dedup.map((p) => p.time)
     const marks = []
-    // Auction/halt ticks are sim minutes; only place markers when the x-axis is tick-based
     if (!live) {
       for (const a of auctions) {
         if (a.price == null) continue
@@ -176,7 +142,7 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
         marks.push({
           time,
           position: a.phase === 'open' ? 'belowBar' : 'aboveBar',
-          color: a.phase === 'open' ? cssVar('--ob-bull', '#22C55E') : cssVar('--ob-chart-secondary', '#A78BFA'),
+          color: a.phase === 'open' ? cssVar('--ob-bull', '#22C55E') : cssVar('--ob-warn', '#F59E0B'),
           shape: a.phase === 'open' ? 'arrowUp' : 'arrowDown',
           text: a.phase === 'open' ? 'O' : 'C',
         })
@@ -195,29 +161,16 @@ export default function PriceChart({ series, tick, auctions = [], halts = [] }) 
       marks.sort((a, b) => a.time - b.time)
     }
     markersRef.current?.setMarkers(marks)
-    chartRef.current?.timeScale().fitContent()
   }, [series, auctions, halts, resolved])
 
+  // Replay scrub only — do not fight live zoom on every snapshot tick
   useEffect(() => {
-    if (!chartRef.current || !series?.points?.length) return
+    if (!chartRef.current || !series?.points?.length || tick == null) return
     const live = series.points.some((p) => p.wall_ts != null || p.live_seq != null)
+    if (live) return
+    if (userZoomedRef.current) return
     const times = series.points.map(pointTime)
     if (!times.length) return
-    if (live) {
-      // Show a trailing live window (~2 minutes of wall seconds, or all points)
-      const span = Math.min(120, Math.max(30, times.length))
-      const from = times[Math.max(0, times.length - span)]
-      const to = times[times.length - 1]
-      if (from != null && to != null && from < to) {
-        try {
-          chartRef.current.timeScale().setVisibleRange({ from, to })
-        } catch {
-          /* ignore */
-        }
-      }
-      return
-    }
-    if (tick == null) return
     const span = Math.max(60, Math.floor(times.length * 0.15))
     const idx = times.findIndex((t) => t >= tick)
     const center = idx < 0 ? times.length - 1 : idx

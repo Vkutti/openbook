@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { getHealth, getLiveStatus, getSession } from '../api/client'
-import { PAGE_TITLES } from './nav'
 import Sidebar from './Sidebar'
 import TopNav from './TopNav'
 
 export default function AppShell() {
   const location = useLocation()
-  const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [session, setSession] = useState(null)
   const [connected, setConnected] = useState(false)
   const [symbols, setSymbols] = useState([])
 
-  const title = PAGE_TITLES[location.pathname] || 'OpenBook'
-  // Terminal is the home desk (`/`); `/terminal` redirects there.
   const isTerminal = location.pathname === '/' || location.pathname.startsWith('/terminal')
 
   useEffect(() => {
@@ -55,24 +51,24 @@ export default function AppShell() {
 
   return (
     <div
-      className={`ob-shell${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}
+      className={`ob-shell${mobileOpen ? ' is-mobile-open' : ''}`}
       onClick={(e) => {
         if (mobileOpen && e.target === e.currentTarget) setMobileOpen(false)
       }}
     >
-      <Sidebar collapsed={collapsed} />
+      <TopNav
+        mobileOpen={mobileOpen}
+        onToggleMobile={() => setMobileOpen((v) => !v)}
+        symbols={symbols}
+        session={session}
+        connected={connected}
+      />
+      <Sidebar />
       <div className="ob-main">
-        <TopNav
-          title={title}
-          collapsed={collapsed}
-          onToggleCollapse={() => setCollapsed((v) => !v)}
-          mobileOpen={mobileOpen}
-          onToggleMobile={() => setMobileOpen((v) => !v)}
-          symbols={symbols}
-          session={session}
-          connected={connected}
-        />
-        <div className={`ob-page${isTerminal ? ' is-terminal' : ''}`}>
+        <div
+          key={location.pathname}
+          className={`ob-page ob-page-enter${isTerminal ? ' is-terminal' : ''}`}
+        >
           <Outlet context={{ session, connected, symbols }} />
         </div>
       </div>
