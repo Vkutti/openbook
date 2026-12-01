@@ -469,6 +469,28 @@ class OrderBook:
                     del side_book[price]
         return cancelled
 
+    def cancel_order_by_id(self, trader_id, order_id):
+        """Cancel a single resting order for trader_id matching order.id (int/str)."""
+        if order_id is None or order_id == "":
+            return []
+        target = str(order_id)
+        cancelled = []
+        for side in (Side.BUY, Side.SELL):
+            side_book = self.order_book[side]
+            for price in list(side_book.keys()):
+                remaining_orders = []
+                for order in side_book[price]:
+                    if order.trader_id == trader_id and str(getattr(order, "id", "")) == target:
+                        order.status = OrderStatus.CANCELLED
+                        cancelled.append(order)
+                    else:
+                        remaining_orders.append(order)
+                if remaining_orders:
+                    side_book[price] = remaining_orders
+                else:
+                    del side_book[price]
+        return cancelled
+
     def clear(self):
         self.order_book = {Side.BUY: {}, Side.SELL: {}}
         self.trade_history = []

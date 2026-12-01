@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import uuid
-
 
 class PaperTrader:
     """Passive agent: orders arrive via worker inbound queue, not decide_action."""
@@ -12,9 +10,13 @@ class PaperTrader:
         self.name = f"Paper-{username}"
         self.user_id = user_id
         self.username = username
-        self.trader_id = user_id  # stable id = user:* 
+        self.trader_id = user_id
         self.money = float(money)
         self.shares = int(shares)
+        # Free shares by symbol (CLOB uses self.shares for the active symbol).
+        self.shares_by_symbol: dict[str, int] = {}
+        if shares and symbol:
+            self.shares_by_symbol[str(symbol).upper()] = int(shares)
         self.orders = 0
         self.symbol = symbol
         self.order_ttl = 60

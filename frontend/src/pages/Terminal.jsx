@@ -13,6 +13,7 @@ import OrderTicket from '../components/OrderTicket'
 import Scrubber from '../components/Scrubber'
 import DaySummaryCard from '../components/DaySummaryCard'
 import { getLiveEconomy } from '../api/client'
+import { useMyPortfolio } from '../hooks/useMyPortfolio'
 import { fmtPct, fmtPrice, tickToLabel } from '../lib/format'
 import '../styles/terminal.css'
 
@@ -24,6 +25,7 @@ export default function Terminal() {
   const session = useSession()
   const live = useLive(mode === 'live' && session.isOpen)
   const archive = useArchive(mode === 'archive')
+  const mine = useMyPortfolio(3000)
 
   useEffect(() => {
     let cancelled = false
@@ -242,8 +244,19 @@ export default function Terminal() {
             <div className="panel-header">
               <span>Paper Ticket</span>
             </div>
-            <div className="panel-body">
-              <OrderTicket symbol={symbol} book={book} />
+            <div className="panel-body" key={symbol}>
+              <OrderTicket
+                symbol={symbol}
+                book={book}
+                portfolio={mine.data}
+                onSubmitted={() => mine.refresh()}
+                disabled={afterHours || isArchive}
+                disabledReason={
+                  afterHours || isArchive
+                    ? 'Paper trading is disabled during replay / archive.'
+                    : null
+                }
+              />
             </div>
           </div>
           <div className="panel">

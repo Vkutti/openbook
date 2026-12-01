@@ -982,6 +982,68 @@ def me_fills(user: dict = Depends(current_user)):
     return {"ok": True, "seed": None, "fills": account.get("fills") or []}
 
 
+def _file_inbound_status(user_id: str, limit: int = 40) -> list[dict]:
+    """Best-effort inbound view for file-mode paper (pending + processed JSONL)."""
+    from api.auth import inbound_orders_path
+    from simulation.paper_bridge import accounts_dir
+
+    out = []
+    pending_path = inbound_orders_path()
+    if pending_path.is_file():
+        for line in pending_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if row.get("user_id") != user_id:
+                continue
+            out.append(
+                {
+                    "id": row.get("order_id"),
+                    "order_id": row.get("order_id"),
+                    "action": row.get("action") or "submit",
+                    "symbol": row.get("symbol"),
+                    "side": row.get("side"),
+                    "type": row.get("type"),
+                    "quantity": row.get("quantity"),
+                    "price": row.get("price"),
+                    "status": "pending",
+                    "error": None,
+                }
+            )
+    processed = accounts_dir() / "inbound_processed.jsonl"
+    if processed.is_file():
+        lines = processed.read_text(encoding="utf-8").splitlines()
+        for line in reversed(lines):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if row.get("user_id") != user_id:
+                continue
+            out.append(
+                {
+                    "id": row.get("order_id"),
+                    "order_id": row.get("order_id"),
+                    "action": row.get("action") or "submit",
+                    "symbol": row.get("symbol"),
+                    "side": row.get("side"),
+                    "type": row.get("type"),
+                    "quantity": row.get("quantity"),
+                    "price": row.get("price"),
+                    "status": "done" if row.get("applied") else "failed",
+                    "error": row.get("error"),
+                }
+            )
+            if len(out) >= limit:
+                break
+    return out[:limit]
+
+
 @app.get("/me/orders")
 def me_orders(user: dict = Depends(current_user)):
     from api.paper_store import list_open_orders, list_recent_inbound, using_postgres
@@ -992,13 +1054,37 @@ def me_orders(user: dict = Depends(current_user)):
     else:
         account = load_paper_account(user["user_id"])
         open_orders = account.get("open_orders") or []
-        inbound = []
+        inbound = _file_inbound_status(user["user_id"])
     return {
         "ok": True,
         "seed": None,
         "open_orders": open_orders,
         "inbound": inbound,
     }
+
+
+def _book_mark(symbol: str) -> dict:
+    day = current_day_meta(runs_dir=RUNS_DIR)
+    if day is None:
+        return {}
+    try:
+        bundle = get_desk_bundle(
+            day["run_id"], int(day.get("max_tick") or 0), runs_dir=RUNS_DIR
+        )
+        return ((bundle.get("snapshot") or {}).get("books") or {}).get(symbol) or {}
+    except Exception:
+        return {}
+
+
+def _working_qty(account: dict, symbol: str, side: str) -> float:
+    total = 0.0
+    for o in account.get("open_orders") or []:
+        if str(o.get("symbol") or "").upper() != symbol:
+            continue
+        if str(o.get("side") or "").upper() != side:
+            continue
+        total += float(o.get("remaining") or o.get("quantity") or 0)
+    return total
 
 
 @app.post("/orders")
@@ -1014,27 +1100,31 @@ def place_paper_order(body: OrderBody, user: dict = Depends(current_user)):
     if px is not None and px * body.quantity > MAX_ORDER_NOTIONAL:
         raise HTTPException(status_code=400, detail="notional exceeds max")
     account = load_paper_account(user["user_id"])
+    fee_cushion = 1.0 + 0.001  # Simulation.fee_rate
+    book = _book_mark(symbol)
     if side == "BUY":
-        # Rough buying-power check (mark or limit)
         est = px if px is not None else 0.0
         if est <= 0:
-            day = current_day_meta(runs_dir=RUNS_DIR)
-            if day is not None:
-                try:
-                    bundle = get_desk_bundle(
-                        day["run_id"], int(day.get("max_tick") or 0), runs_dir=RUNS_DIR
-                    )
-                    book = ((bundle.get("snapshot") or {}).get("books") or {}).get(symbol) or {}
-                    est = float(book.get("best_ask") or book.get("mid") or book.get("last") or 0)
-                except Exception:
-                    est = 0.0
-        need = est * body.quantity * 1.05
-        if need > float(account.get("cash") or 0):
+            est = float(book.get("best_ask") or book.get("mid") or book.get("last") or 0)
+        if otype == "MARKET" and est <= 0:
+            raise HTTPException(status_code=400, detail="no usable mark for market buy")
+        if est <= 0:
+            raise HTTPException(status_code=400, detail="no usable mark for buy")
+        reserved = float(account.get("reserved_cash") or 0)
+        free_cash = max(0.0, float(account.get("cash") or 0) - reserved)
+        need = est * body.quantity * fee_cushion
+        if need > free_cash:
             raise HTTPException(status_code=400, detail="insufficient buying power")
     else:
         owned = int((account.get("shares") or {}).get(symbol) or 0)
-        if body.quantity > owned:
-            raise HTTPException(status_code=400, detail="insufficient shares")
+        working_sells = _working_qty(account, symbol, "SELL")
+        free_shares = max(0, owned - int(working_sells))
+        if body.quantity > free_shares:
+            raise HTTPException(status_code=400, detail="insufficient free shares")
+        if otype == "MARKET":
+            bid = float(book.get("best_bid") or book.get("mid") or book.get("last") or 0)
+            if bid <= 0:
+                raise HTTPException(status_code=400, detail="no usable mark for market sell")
 
     order_id = str(_uuid.uuid4())
     payload = {
@@ -1059,30 +1149,51 @@ def cancel_paper_order(
     user: dict = Depends(current_user),
     symbol: Optional[str] = Query(None, min_length=1, max_length=16),
 ):
-    """Queue a cancel. Always mint a new inbound UUID — never reuse the submit id."""
-    sym = (symbol or "").upper() or None
-    if sym is None:
-        try:
-            from api.paper_store import list_open_orders, using_postgres
+    """Queue a cancel. Always mint a new inbound UUID — never reuse the submit id.
 
-            if using_postgres():
-                for o in list_open_orders(user["user_id"]):
-                    if (
-                        o.get("id") == order_id
-                        or o.get("order_id") == order_id
-                        or o.get("client_order_id") == order_id
-                        or str(o.get("id", "")).endswith(f":{order_id}")
-                    ):
-                        sym = o.get("symbol")
-                        break
+    Also supersedes matching pending/processing submit rows so cancel-before-apply works.
+    """
+    from api.paper_store import cancel_pending_submits, list_open_orders, using_postgres
+
+    sym = (symbol or "").upper() or None
+    account = load_paper_account(user["user_id"])
+    open_orders = []
+    if using_postgres():
+        try:
+            open_orders = list_open_orders(user["user_id"])
         except Exception:
-            pass
+            open_orders = account.get("open_orders") or []
+    else:
+        open_orders = account.get("open_orders") or []
+
+    matched = None
+    for o in open_orders:
+        if (
+            o.get("id") == order_id
+            or o.get("order_id") == order_id
+            or o.get("client_order_id") == order_id
+            or str(o.get("id", "")).endswith(f":{order_id}")
+        ):
+            matched = o
+            sym = sym or o.get("symbol")
+            break
     if not sym:
         raise HTTPException(status_code=400, detail="symbol required to cancel")
+
+    superseded = 0
+    if using_postgres():
+        try:
+            superseded = cancel_pending_submits(
+                user["user_id"], symbol=sym, client_order_id=order_id
+            )
+        except Exception:
+            superseded = 0
+
     cancel_id = str(_uuid.uuid4())
     payload = {
         "order_id": cancel_id,
         "client_order_id": order_id,
+        "target_order_id": (matched or {}).get("order_id") or order_id,
         "user_id": user["user_id"],
         "username": user["username"],
         "symbol": sym,
@@ -1090,7 +1201,14 @@ def cancel_paper_order(
         "enqueued_at": time.time(),
     }
     enqueue_inbound(payload)
-    return {"ok": True, "cancelled": order_id, "cancel_id": cancel_id, "symbol": sym, "seed": None}
+    return {
+        "ok": True,
+        "cancelled": order_id,
+        "cancel_id": cancel_id,
+        "symbol": sym,
+        "superseded_pending": superseded,
+        "seed": None,
+    }
 
 
 def create_app(runs_dir: Optional[Path] = None):

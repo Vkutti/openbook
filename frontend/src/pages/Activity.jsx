@@ -13,6 +13,7 @@ export default function Activity() {
   const { user } = useAuth()
   const [snapshot, setSnapshot] = useState(null)
   const [fills, setFills] = useState([])
+  const [fillsError, setFillsError] = useState(null)
   const [source, setSource] = useState('ALL')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -28,11 +29,20 @@ export default function Activity() {
         if (user) {
           try {
             const mine = await getMyFills()
-            if (!cancelled) setFills(mine.fills || [])
-          } catch {
-            if (!cancelled) setFills([])
+            if (!cancelled) {
+              setFills(mine.fills || [])
+              setFillsError(null)
+            }
+          } catch (err) {
+            if (!cancelled) {
+              setFills([])
+              setFillsError(err.message || 'Failed to load paper fills')
+            }
           }
-        } else if (!cancelled) setFills([])
+        } else if (!cancelled) {
+          setFills([])
+          setFillsError(null)
+        }
       } catch (err) {
         if (!cancelled) setError(err.message || 'Failed to load activity')
       } finally {
@@ -106,7 +116,11 @@ export default function Activity() {
                   <div>
                     <div>
                       {e.symbol ? (
-                        <Link className="ticker" to={`/?symbol=${encodeURIComponent(e.symbol)}`} style={{ marginRight: 6 }}>
+                        <Link
+                          className="ticker"
+                          to={`/trade?symbol=${encodeURIComponent(e.symbol)}`}
+                          style={{ marginRight: 6 }}
+                        >
                           {e.symbol}
                         </Link>
                       ) : null}
@@ -123,6 +137,8 @@ export default function Activity() {
         <Panel title="My Paper Fills">
           {!user ? (
             <EmptyState title="Sign In Required" detail="Open Account (top right) to enable private fill history." />
+          ) : fillsError ? (
+            <EmptyState title="Fills Unavailable" detail={fillsError} />
           ) : !fills.length ? (
             <EmptyState title="No Fills Yet" detail="Place paper orders from the Trade tab." />
           ) : (
@@ -130,9 +146,9 @@ export default function Activity() {
               {[...fills].reverse().map((f, i) => (
                 <div key={`${f.order_id || i}-${f.tick}`} className="ob-event-row is-fill">
                   <span className="mono muted">{tickToLabel(f.tick)}</span>
-                  <span className={f.side === 'BUY' ? 'bull' : 'bear'}>{f.side}</span>
+                  <span className={String(f.side).toUpperCase() === 'BUY' ? 'bull' : 'bear'}>{f.side}</span>
                   <div className="mono">
-                    <Link className="ticker" to={`/?symbol=${encodeURIComponent(f.symbol)}`}>
+                    <Link className="ticker" to={`/trade?symbol=${encodeURIComponent(f.symbol)}`}>
                       {f.symbol}
                     </Link>{' '}
                     {fmtInt(f.quantity)}

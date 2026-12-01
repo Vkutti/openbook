@@ -358,13 +358,17 @@ class LiveRunner:
                     force_all=(self.simulation.current_tick != prev_tick),
                 )
             try:
-                from simulation.paper_bridge import drain_inbound_orders
+                from simulation.paper_bridge import drain_inbound_orders, sync_all_paper_traders
 
                 drain_inbound_orders(
                     self.simulation, runs_dir=self.runs_dir, max_orders=32
                 )
+                # Persist paper wallets after TTL/pulse refunds that skip the inbound path.
+                sync_all_paper_traders(self.simulation, runs_dir=self.runs_dir)
             except Exception:
-                pass
+                import logging
+
+                logging.getLogger("ase-worker").exception("paper drain/sync failed")
             self._maybe_emit_portfolio(
                 self.simulation.current_tick, force=catching_up
             )

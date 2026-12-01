@@ -53,7 +53,7 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  const refresh = useCallback(async ({ withPortfolio = true } = {}) => {
+  const refresh = useCallback(async ({ withPortfolio = true, awaitPortfolio = false } = {}) => {
     if (refreshInFlight.current) return refreshInFlight.current
     const run = (async () => {
       try {
@@ -62,8 +62,12 @@ export function AuthProvider({ children }) {
         setAuthError(null)
         setLoading(false)
         if (withPortfolio) {
-          // Don't block signed-in UI on wallet fetch
-          void loadPortfolio()
+          if (awaitPortfolio) {
+            await loadPortfolio()
+          } else {
+            // Bootstrap: don't block signed-in chrome on wallet fetch
+            void loadPortfolio()
+          }
         }
         return me.user || null
       } catch (err) {

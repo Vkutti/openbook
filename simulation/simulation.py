@@ -342,8 +342,16 @@ class Simulation:
                 order.reserved_cash = 0.0
         else:
             if order.reserved_shares > 0:
-                trader.shares += order.reserved_shares
+                qty = order.reserved_shares
                 order.reserved_shares = 0
+                sym = getattr(order, "symbol", None) or getattr(trader, "symbol", None)
+                by_sym = getattr(trader, "shares_by_symbol", None)
+                if isinstance(by_sym, dict) and sym:
+                    by_sym[sym] = int(by_sym.get(sym) or 0) + int(qty)
+                    if getattr(trader, "symbol", None) == sym:
+                        trader.shares = int(by_sym.get(sym) or 0)
+                else:
+                    trader.shares += qty
 
     def _refund_all_resting(self):
         for trader in self.traders:

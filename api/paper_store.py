@@ -325,8 +325,72 @@ def enqueue_inbound(order: dict) -> str:
     return (row or {}).get("id") or order_id
 
 
+def reclaim_stale_processing(max_age_seconds: int = 120) -> int:
+    """Return inbound rows stuck in processing back to pending."""
+    row = execute_one(
+        """
+        with updated as (
+          update inbound_orders
+          set status = 'pending', error = null, processed_at = null
+          where status = 'processing'
+            and enqueued_at < now() - (%s || ' seconds')::interval
+          returning id
+        )
+        select count(*)::int as n from updated
+        """,
+        (int(max_age_seconds),),
+    )
+    return int((row or {}).get("n") or 0)
+
+
+def cancel_pending_submits(user_id: str, *, symbol: str, client_order_id: Optional[str] = None) -> int:
+    """Mark matching pending/processing submit rows superseded so they never apply."""
+    if client_order_id:
+        row = execute_one(
+            """
+            with updated as (
+              update inbound_orders
+              set status = 'failed',
+                  error = 'superseded_by_cancel',
+                  processed_at = now()
+              where user_id = %s::uuid
+                and action = 'submit'
+                and status in ('pending', 'processing')
+                and upper(coalesce(symbol, '')) = upper(%s)
+                and (
+                  id::text = %s
+                  or coalesce(client_order_id, '') = %s
+                )
+              returning id
+            )
+            select count(*)::int as n from updated
+            """,
+            (user_id, symbol, client_order_id, client_order_id),
+        )
+    else:
+        row = execute_one(
+            """
+            with updated as (
+              update inbound_orders
+              set status = 'failed',
+                  error = 'superseded_by_cancel',
+                  processed_at = now()
+              where user_id = %s::uuid
+                and action = 'submit'
+                and status in ('pending', 'processing')
+                and upper(coalesce(symbol, '')) = upper(%s)
+              returning id
+            )
+            select count(*)::int as n from updated
+            """,
+            (user_id, symbol),
+        )
+    return int((row or {}).get("n") or 0)
+
+
 def claim_pending_orders(max_orders: int = 32) -> list[dict]:
     """Atomically claim pending inbound orders for the worker."""
+    reclaim_stale_processing()
     rows = execute(
         """
         with cte as (
@@ -361,6 +425,7 @@ def claim_pending_orders(max_orders: int = 32) -> list[dict]:
             {
                 "order_id": r.get("client_order_id") or r["order_id"],
                 "inbound_id": r["order_id"],
+                "client_order_id": r.get("client_order_id"),
                 "user_id": r["user_id"],
                 "username": r.get("username"),
                 "action": r.get("action") or "submit",

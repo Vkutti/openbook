@@ -48,9 +48,12 @@ Sign in via **Account** (top right). Settings redirects there; first login creat
 
 1. Open **Account**, register or sign in (Supabase email/password, or local file auth).
 2. Place orders from **Trade** or the Terminal **Paper Ticket** (limit/market, long-only).
-3. The API enqueues to Postgres `inbound_orders` (or `runs/accounts/inbound_orders.jsonl` in file mode); the **worker** injects `user:*` traders into the CLOB.
-4. Open / working orders appear on Trade and Portfolio → My Paper; **Cancel** refunds reserved cash.
-5. `GET /me/portfolio`, Portfolio → My Paper, and Activity → My Paper Fills show your book only.
+3. The API enqueues to Postgres `inbound_orders` (or `runs/accounts/inbound_orders.jsonl` in file mode); the **live worker must be running** to drain the queue into the CLOB.
+4. Open / working orders appear on Trade and Portfolio → My Paper; **Cancel** targets a resting order (and supersedes any still-pending submit). Reserved cash is tracked on the wallet.
+5. Rejected submits show as `failed` on `GET /me/orders` inbound (Trade queue strip).
+6. `GET /me/portfolio`, Portfolio → My Paper, and Activity → My Paper Fills show your book only.
+
+If the API is up but the worker is down, orders queue and never fill — check `/health` → `live_worker.running`.
 
 Key auth / paper env (see [docs/SUPABASE.md](docs/SUPABASE.md) for full detail):
 

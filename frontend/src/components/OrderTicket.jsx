@@ -4,8 +4,16 @@ import { placeOrder } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { fmtInt, fmtNotional, fmtPrice } from '../lib/format'
 
-export default function OrderTicket({ symbol, book, onSubmitted, variant = 'default' }) {
-  const { user, portfolio, refresh } = useAuth()
+export default function OrderTicket({
+  symbol,
+  book,
+  onSubmitted,
+  variant = 'default',
+  portfolio: portfolioProp,
+  disabled = false,
+  disabledReason = null,
+}) {
+  const { user, portfolio: authPortfolio, refresh } = useAuth()
   const outlet = useOutletContext() || {}
   const [side, setSide] = useState('BUY')
   const [otype, setOtype] = useState('LIMIT')
@@ -15,6 +23,7 @@ export default function OrderTicket({ symbol, book, onSubmitted, variant = 'defa
   const [msg, setMsg] = useState(null)
   const [err, setErr] = useState(null)
   const desk = variant === 'desk'
+  const portfolio = portfolioProp || authPortfolio
 
   if (!user) {
     return (
@@ -30,12 +39,14 @@ export default function OrderTicket({ symbol, book, onSubmitted, variant = 'defa
   const mid = book?.mid ?? book?.last
   const suggest = side === 'BUY' ? book?.best_ask ?? mid : book?.best_bid ?? mid
   const cash = portfolio?.equity?.buying_power ?? portfolio?.equity?.cash
+  const reserved = portfolio?.equity?.reserved_cash
   const pos = (portfolio?.holdings || []).find((h) => h.symbol === symbol)
   const owned = pos?.shares ?? 0
   const est = Number(qty) * Number(price || suggest || 0)
 
   async function submit(e) {
     e.preventDefault()
+    if (disabled) return
     setBusy(true)
     setErr(null)
     setMsg(null)
@@ -50,7 +61,7 @@ export default function OrderTicket({ symbol, book, onSubmitted, variant = 'defa
       const res = await placeOrder(body)
       const oid = res.order?.order_id
       setMsg(`Queued ${res.order?.side} ${res.order?.quantity} ${symbol}${oid ? ` · ${oid.slice(0, 8)}` : ''}`)
-      await refresh()
+      await refresh({ withPortfolio: true, awaitPortfolio: true })
       onSubmitted?.(res)
     } catch (ex) {
       setErr(ex.message || 'Order failed')
@@ -58,6 +69,26 @@ export default function OrderTicket({ symbol, book, onSubmitted, variant = 'defa
       setBusy(false)
     }
   }
+
+  const meta = (
+    <div className="ob-ticket-meta muted mono">
+      {desk ? (
+        <>
+          <span>Est {fmtNotional(est)}</span>
+          {cash != null && <span>BP {fmtNotional(cash)}</span>}
+          {reserved != null && reserved > 0 && <span>Rsv {fmtNotional(reserved)}</span>}
+          <span>Pos {fmtInt(owned)}</span>
+        </>
+      ) : (
+        <>
+          Mid {fmtPrice(mid)} · Est {fmtNotional(est)}
+          {cash != null && <> · BP {fmtNotional(cash)}</>}
+          {reserved != null && reserved > 0 && <> · Rsv {fmtNotional(reserved)}</>}
+          {owned > 0 && <> · Pos {fmtInt(owned)}</>}
+        </>
+      )}
+    </div>
+  )
 
   if (desk) {
     return (
@@ -114,19 +145,16 @@ export default function OrderTicket({ symbol, book, onSubmitted, variant = 'defa
           )}
         </div>
 
-        <div className="ob-ticket-meta muted mono">
-          <span>Est {fmtNotional(est)}</span>
-          {cash != null && <span>BP {fmtNotional(cash)}</span>}
-          <span>Pos {fmtInt(owned)}</span>
-        </div>
+        {meta}
 
         <button
           type="submit"
           className={`ob-ticket-submit ${side === 'BUY' ? 'is-buy' : 'is-sell'}`}
-          disabled={busy || !symbol}
+          disabled={busy || disabled || !symbol}
         >
           {busy ? 'Sending…' : `${side === 'BUY' ? 'Buy' : 'Sell'} ${symbol || ''}`}
         </button>
+        {disabled && disabledReason && <div className="ob-ticket-msg muted">{disabledReason}</div>}
         {(msg || err) && (
           <div className={`ob-ticket-msg ${err ? 'bear' : 'bull'}`}>{err || msg}</div>
         )}
@@ -178,14 +206,11 @@ export default function OrderTicket({ symbol, book, onSubmitted, variant = 'defa
           />
         </label>
       )}
-      <div className="ob-ticket-meta muted mono">
-        Mid {fmtPrice(mid)} · Est {fmtNotional(est)}
-        {cash != null && <> · BP {fmtNotional(cash)}</>}
-        {owned > 0 && <> · Pos {fmtInt(owned)}</>}
-      </div>
-      <button type="submit" className="ob-ticket-submit" disabled={busy || !symbol}>
+      {meta}
+      <button type="submit" className="ob-ticket-submit" disabled={busy || disabled || !symbol}>
         {busy ? 'Sending…' : `Send ${side}`}
       </button>
+      {disabled && disabledReason && <div className="ob-ticket-msg muted">{disabledReason}</div>}
       {msg && <div className="ob-ticket-msg bull">{msg}</div>}
       {err && <div className="ob-ticket-msg bear">{err}</div>}
     </form>

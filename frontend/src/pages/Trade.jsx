@@ -78,9 +78,12 @@ export default function Trade() {
       <header className="ob-trade-header">
         <h1 className="ob-overview-title">Trade</h1>
         <div className="ob-trade-header-meta">
-          <StatusPill tone={snapErr || mine.error ? 'offline' : 'live'} pulse={!snapErr && !mine.error}>
-            {snapErr || mine.error ? 'Book Offline' : 'Live Book'}
+          <StatusPill tone={snapErr ? 'offline' : 'live'} pulse={!snapErr}>
+            {snapErr ? 'Book Offline' : 'Live Book'}
           </StatusPill>
+          {mine.error && (
+            <StatusPill tone="offline">Wallet Offline</StatusPill>
+          )}
           <Link to="/portfolio" className="ob-trade-wallet-link">
             Paper Wallet
           </Link>
@@ -90,6 +93,7 @@ export default function Trade() {
       <div className="ob-trade-metrics" aria-label="Paper Equity">
         <Metric label="Buying Power" value={mine.equity.buying_power ?? mine.equity.cash} format="notional" />
         <Metric label="Cash" value={mine.equity.cash} format="notional" />
+        <Metric label="Reserved" value={mine.equity.reserved_cash ?? 0} format="notional" />
         <Metric label="MTM" value={mine.equity.mtm} format="notional" />
         <Metric label="Securities" value={mine.equity.securities_value} format="notional" />
       </div>
@@ -154,6 +158,7 @@ export default function Trade() {
               variant="desk"
               symbol={symbol}
               book={book}
+              portfolio={mine.data}
               onSubmitted={() => mine.refresh()}
             />
           </div>
@@ -203,10 +208,19 @@ export default function Trade() {
                 orders={mine.openOrders}
                 onChanged={() => mine.refresh()}
               />
+              {mine.ordersError && (
+                <div className="bear" style={{ fontSize: 11, padding: '4px 6px' }}>
+                  {mine.ordersError}
+                </div>
+              )}
               {!!mine.inbound?.length && (
                 <div className="ob-trade-queue mono">
-                  Queue {mine.inbound[0].status} · {mine.inbound[0].side} {mine.inbound[0].symbol}
-                  {mine.inbound[0].error ? ` · ${mine.inbound[0].error}` : ''}
+                  {mine.inbound.slice(0, 5).map((row) => (
+                    <div key={row.id || `${row.action}-${row.enqueued_at}-${row.symbol}`}>
+                      {row.status} · {row.action || 'submit'} · {row.side || '—'} {row.symbol}
+                      {row.error ? ` · ${row.error}` : ''}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

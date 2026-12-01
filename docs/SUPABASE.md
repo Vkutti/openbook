@@ -50,10 +50,17 @@ Without `DATABASE_URL` and a way to verify tokens, the API stays on **file** aut
 
 ## 4. Auth flow
 
-1. User signs up / signs in on **Settings** via Supabase JS (email/password).
+1. User signs up / signs in via **Account** (top right) using Supabase JS (email/password).
 2. Client sends `Authorization: Bearer <access_token>` on `/me`, `/orders`, etc.
 3. FastAPI verifies JWT (`audience=authenticated`), upserts `paper_accounts` with $100k.
-4. Orders insert into `inbound_orders`; worker claims rows and updates wallets/fills.
-5. Durable events land in `app_logs`.
+4. Orders insert into `inbound_orders`; the **live worker** claims rows and updates wallets/fills/open orders.
+5. Cancel supersedes matching pending/processing submits, then cancels resting CLOB orders for that symbol (preferring a specific exchange order id when provided).
+6. Durable events land in `app_logs`.
 
-Live market tape remains under `runs/live/` on disk.
+## 5. Ops notes
+
+- With `ASE_SEPARATE_WORKER=1` / `ASE_LIVE=0`, the API **does not** run the matching engine. Paper orders stay queued until `engine.live_worker` is running with the same `DATABASE_URL`.
+- Worker and API both need `DATABASE_URL` (and JWT verify config) for Supabase paper mode.
+- Stale `inbound_orders.status = processing` rows older than ~120s are reclaimed to `pending` on claim.
+- Rejected submits are marked `failed` with an error (not silent `done`).
+- Live market tape remains under `runs/live/` on disk.

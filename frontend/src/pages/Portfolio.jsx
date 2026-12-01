@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import EquityCurveChart from '../components/EquityCurveChart'
 import OpenOrdersTable from '../components/OpenOrdersTable'
 import Metric from '../components/ui/Metric'
@@ -120,7 +120,7 @@ function DeskPortfolio() {
                   {pf.holdings.map((h) => (
                     <tr key={h.symbol}>
                       <td>
-                        <Link className="ticker" to={`/?symbol=${encodeURIComponent(h.symbol)}`}>
+                        <Link className="ticker" to={`/trade?symbol=${encodeURIComponent(h.symbol)}`}>
                           {h.symbol}
                         </Link>
                       </td>
@@ -185,7 +185,6 @@ function DeskPortfolio() {
 }
 
 function MyPaperPortfolio() {
-  const outlet = useOutletContext() || {}
   const mine = useMyPortfolio(3000)
   const recentFills = useMemo(() => [...(mine.fills || [])].reverse().slice(0, 40), [mine.fills])
 
@@ -198,25 +197,18 @@ function MyPaperPortfolio() {
     )
   }
 
-  if (mine.error) {
-    return <div className="ob-banner error">{mine.error}</div>
-  }
-
   return (
     <div className="ob-desk-view">
       <div className="ob-desk-toolbar">
-        <StatusPill tone="live" pulse>
-          Paper Wallet
+        <StatusPill tone={mine.error ? 'offline' : 'live'} pulse={!mine.error}>
+          {mine.error ? 'Wallet Offline' : 'Paper Wallet'}
         </StatusPill>
         <Link to="/trade" className="ob-account-linkbtn">
           Open Trade →
         </Link>
-        {!mine.user && (
-          <button type="button" className="ob-account-linkbtn" onClick={() => outlet.openAccount?.()}>
-            Sign In
-          </button>
-        )}
       </div>
+
+      {mine.error && <div className="ob-banner error">{mine.error}</div>}
 
       <div className="ob-desk-metrics is-paper" aria-label="Paper Equity">
         <Metric label="MTM" value={mine.equity.mtm} format="notional" />
@@ -226,6 +218,7 @@ function MyPaperPortfolio() {
           value={mine.equity.buying_power ?? mine.equity.cash}
           format="notional"
         />
+        <Metric label="Reserved" value={mine.equity.reserved_cash ?? 0} format="notional" />
         <Metric label="Securities" value={mine.equity.securities_value} format="notional" />
       </div>
 
@@ -307,6 +300,10 @@ function MyPaperPortfolio() {
 export default function Portfolio() {
   const { user } = useAuth()
   const [tab, setTab] = useState(user ? 'mine' : 'desk')
+
+  useEffect(() => {
+    if (user) setTab('mine')
+  }, [user])
 
   return (
     <div className="ob-portfolio-page">

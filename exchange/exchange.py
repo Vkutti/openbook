@@ -115,6 +115,14 @@ class Exchange:
             cancelled.extend(book.cancel_trader_orders(trader_id))
         return cancelled
 
+    def cancel_order_by_id(self, trader_id, order_id, symbol=None):
+        if symbol is not None:
+            return self.get_book(symbol).cancel_order_by_id(trader_id, order_id)
+        cancelled = []
+        for book in self.books.values():
+            cancelled.extend(book.cancel_order_by_id(trader_id, order_id))
+        return cancelled
+
     def clear(self):
         for book in self.books.values():
             book.clear()

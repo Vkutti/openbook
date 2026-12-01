@@ -20,6 +20,7 @@ export default function AccountDrawer({ open, onClose }) {
     portfolio,
     loading,
     mode,
+    authError,
     login,
     register,
     logout,
@@ -150,6 +151,12 @@ export default function AccountDrawer({ open, onClose }) {
             <X size={16} />
           </button>
         </div>
+
+        {authError && (
+          <div className="ob-banner error" style={{ margin: '0 12px 8px' }}>
+            {authError}
+          </div>
+        )}
 
         {loading ? (
           <div className="ob-account-body muted">Checking Session…</div>
