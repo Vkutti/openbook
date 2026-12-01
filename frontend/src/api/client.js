@@ -111,8 +111,11 @@ export function getLiveStatus() {
   return request('/live')
 }
 
-export function getLiveSnapshot(tapeLimit = 40) {
-  const q = new URLSearchParams({ tape_limit: String(tapeLimit) })
+export function getLiveSnapshot(tapeLimit = 40, headlineLimit = 40) {
+  const q = new URLSearchParams({
+    tape_limit: String(tapeLimit),
+    headline_limit: String(headlineLimit),
+  })
   return request(`/live/snapshot?${q}`)
 }
 

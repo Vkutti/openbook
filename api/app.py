@@ -387,12 +387,19 @@ def live_status():
 
 
 @app.get("/live/snapshot")
-def live_snapshot(tape_limit: int = Query(50, ge=1, le=200)):
+def live_snapshot(
+    tape_limit: int = Query(50, ge=1, le=200),
+    headline_limit: int = Query(40, ge=1, le=100),
+):
     day = current_day_meta(runs_dir=RUNS_DIR)
     if day is not None:
         tick = int(day.get("max_tick") or 0)
         bundle = get_desk_bundle(
-            day["run_id"], tick, runs_dir=RUNS_DIR, tape_limit=tape_limit
+            day["run_id"],
+            tick,
+            runs_dir=RUNS_DIR,
+            tape_limit=tape_limit,
+            headline_limit=headline_limit,
         )
         snap = bundle["snapshot"]
         snap["seed"] = None

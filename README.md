@@ -28,7 +28,12 @@ cd frontend && npm install && npm run dev -- --host 127.0.0.1 --port 5173
 
 Without Supabase env vars, the API falls back to **file** auth (`ASE_AUTH_BACKEND=file` / `ASE_AUTH_SECRET`).
 
-Production-like Docker: [docs/DEPLOY.md](docs/DEPLOY.md). Auth + Postgres: [docs/SUPABASE.md](docs/SUPABASE.md).
+Production: Vercel (SPA) + Railway (Docker API + embedded worker) — see [docs/DEPLOY.md](docs/DEPLOY.md). Auth + Postgres: [docs/SUPABASE.md](docs/SUPABASE.md).
+
+Current v1 URLs (may change with custom domains):
+
+- Frontend: https://openbook-ten-nu.vercel.app
+- API: https://openbook-production-17af0e6a.up.railway.app
 
 ### Desk pages
 

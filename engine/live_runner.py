@@ -97,6 +97,9 @@ class LiveRunner:
         self._last_portfolio_wall = 0.0
         self.portfolio_every_sec = 5.0
         self._book_rotate_idx = 0
+        # Paper Postgres drain must never block the desk; back off after failures.
+        self._paper_backoff_until = 0.0
+        self.paper_fail_backoff_sec = 5.0
 
         self.simulation.live_mode = True
         if self.recorder is not None:
@@ -142,6 +145,9 @@ class LiveRunner:
         sim, tick = loaded
         sim.live_mode = True
         sim.recorder = self.recorder
+        # Checkpoint may carry batch-sparse next_* schedules — retarget for the desk.
+        if hasattr(sim, "apply_live_event_cadence"):
+            sim.apply_live_event_cadence()
         self.simulation = sim
         self.recorder.truncate_to_tick(tick)
         self._last_checkpoint_tick = tick
@@ -357,28 +363,39 @@ class LiveRunner:
                     dirty,
                     force_all=(self.simulation.current_tick != prev_tick),
                 )
-            try:
-                from simulation.paper_bridge import drain_inbound_orders, sync_all_paper_traders
-
-                drain_inbound_orders(
-                    self.simulation, runs_dir=self.runs_dir, max_orders=32
-                )
-                # Persist paper wallets after TTL/pulse refunds that skip the inbound path.
-                sync_all_paper_traders(self.simulation, runs_dir=self.runs_dir)
-            except Exception:
-                import logging
-
-                logging.getLogger("ase-worker").exception("paper drain/sync failed")
             self._maybe_emit_portfolio(
                 self.simulation.current_tick, force=catching_up
             )
-            # Soft-flush every poll (tailer sees trades/books); meta/index ~1Hz
+            # Soft-flush every poll (tailer sees trades/books); meta/index ~1Hz.
+            # Publish before paper/DB so a stuck pool cannot freeze the desk.
             self.recorder.soft_flush()
             now_mono = time_mod.monotonic()
             if (now_mono - self._last_meta_flush_wall) >= 1.0:
                 self.recorder.flush_tick()
                 self._last_meta_flush_wall = now_mono
             self._last_flushed_tick = self.simulation.current_tick
+            if now_mono >= self._paper_backoff_until:
+                try:
+                    from simulation.paper_bridge import (
+                        drain_inbound_orders,
+                        sync_all_paper_traders,
+                    )
+
+                    drain_inbound_orders(
+                        self.simulation, runs_dir=self.runs_dir, max_orders=32
+                    )
+                    # Persist paper wallets after TTL/pulse refunds that skip inbound.
+                    sync_all_paper_traders(self.simulation, runs_dir=self.runs_dir)
+                except Exception:
+                    import logging
+
+                    self._paper_backoff_until = (
+                        time_mod.monotonic() + self.paper_fail_backoff_sec
+                    )
+                    logging.getLogger("ase-worker").exception(
+                        "paper drain/sync failed; backing off %.1fs",
+                        self.paper_fail_backoff_sec,
+                    )
             # Periodic intraday checkpoint (and after catch-up lands)
             self._maybe_checkpoint(force=catching_up and self.simulation.current_tick > 0)
 

@@ -1,12 +1,23 @@
-# Single service: API + embedded live worker (ASE_LIVE=1).
-# Attach a volume at /data after first deploy: railway volume add --mount-path /data
+# Single Railway service: FastAPI + embedded live worker.
+# After first deploy, attach a volume at mount path /data so runs/live persists.
+#
+# Required variables (see .env.example):
+#   ASE_PRODUCTION=1
+#   ASE_SESSION=always_open
+#   ASE_RUNS_DIR=/data/runs
+#   ASE_LOG_JSON=1
+#   ASE_CORS_ORIGINS=https://<vercel-app>
+#   ASE_AUTH_BACKEND=supabase
+#   DATABASE_URL, SUPABASE_URL, SUPABASE_JWT_SECRET, SUPABASE_SECRET_KEY
+#
+# Do NOT set ASE_LIVE=0 or ASE_SEPARATE_WORKER=1 on this service.
 
 [build]
 builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"
 
 [deploy]
-startCommand = "uvicorn api.app:app --host 0.0.0.0 --port $PORT --workers 1"
+startCommand = "sh -c 'mkdir -p ${ASE_RUNS_DIR:-/data/runs} && exec uvicorn api.app:app --host 0.0.0.0 --port $PORT --workers 1'"
 healthcheckPath = "/health"
 healthcheckTimeout = 30
 restartPolicyType = "ON_FAILURE"

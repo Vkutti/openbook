@@ -317,12 +317,24 @@ def build_desk_bundle(
     return {"snapshot": snap, "series_by_symbol": series_by_symbol, "strategies": strategies}
 
 
-def get_desk_bundle(run_id: str, tick: int, runs_dir=None, tape_limit: int = 50) -> dict:
-    key = f"desk:{run_id}:{tick}:{tape_limit}"
+def get_desk_bundle(
+    run_id: str,
+    tick: int,
+    runs_dir=None,
+    tape_limit: int = 50,
+    headline_limit: int = 40,
+) -> dict:
+    key = f"desk:{run_id}:{tick}:{tape_limit}:{headline_limit}"
     hit = _get(key)
     if hit is not None:
         return hit
-    bundle = build_desk_bundle(run_id, tick, runs_dir=runs_dir, tape_limit=tape_limit)
+    bundle = build_desk_bundle(
+        run_id,
+        tick,
+        runs_dir=runs_dir,
+        tape_limit=tape_limit,
+        headline_limit=headline_limit,
+    )
     _set(key, bundle, ttl=DEFAULT_TTL_SEC)
     return bundle
 

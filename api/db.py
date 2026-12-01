@@ -33,11 +33,19 @@ def _get_pool():
     from psycopg.rows import dict_row
     from psycopg_pool import ConnectionPool
 
+    # Short checkout timeout: never stall the live poll loop (~1Hz desk) when
+    # Postgres is unreachable (e.g. IPv6-only direct host from Railway).
+    checkout_timeout = float(os.environ.get("ASE_DB_POOL_TIMEOUT", "2"))
+    connect_timeout = int(os.environ.get("ASE_DB_CONNECT_TIMEOUT", "3"))
     _pool = ConnectionPool(
         conninfo=url,
         min_size=1,
         max_size=int(os.environ.get("ASE_DB_POOL_MAX", "8")),
-        kwargs={"row_factory": dict_row},
+        timeout=max(0.5, checkout_timeout),
+        kwargs={
+            "row_factory": dict_row,
+            "connect_timeout": max(1, connect_timeout),
+        },
         open=True,
         # Recycle before Supabase idle closes
         max_lifetime=60 * 25,

@@ -7,10 +7,14 @@ frontend/.env
 frontend/.env.*
 !frontend/.env.example
 !frontend/.env.*.example
+.deploy-tools/
+.railway/
 secret
 *.pem
 *.key
 credentials.json
+.env.example
+.env.production.example
 
 # Python
 __pycache__/

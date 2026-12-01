@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import ActivityChart from '../components/overview/ActivityChart'
+import ChartCarousel from '../components/overview/ChartCarousel'
+import MarketNewsPanel from '../components/overview/MarketNewsPanel'
+import PriceTicker from '../components/overview/PriceTicker'
 import Metric from '../components/ui/Metric'
 import Panel from '../components/ui/Panel'
 import StatusPill from '../components/ui/StatusPill'
@@ -25,7 +28,7 @@ function MoverTable({ rows }) {
           </tr>
         </thead>
         <tbody>
-          {rows.slice(0, 32).map((r) => (
+          {rows.slice(0, 24).map((r) => (
             <tr key={r.symbol}>
               <td>
                 <Link className="ticker" to={`/?symbol=${r.symbol}`}>
@@ -72,6 +75,9 @@ export default function Overview() {
       <div className="ob-overview-header">
         <div>
           <h1 className="ob-overview-title">Overview</h1>
+          <p className="ob-overview-sub">
+            Live tape, featured charts, and market-moving headlines.
+          </p>
         </div>
         <div className="ob-overview-meta">
           <StatusPill tone={ov.connected ? 'live' : 'offline'} pulse={ov.connected}>
@@ -89,6 +95,8 @@ export default function Overview() {
       </div>
 
       {ov.error && <div className="ob-banner error">{ov.error}</div>}
+
+      <PriceTicker rows={ov.tickerRows} />
 
       <div className="ob-metrics-strip" aria-label="Exchange metrics">
         <Metric label="Traded Volume" value={ov.metrics.totalVolume} format="int" hint="Shares" />
@@ -108,95 +116,70 @@ export default function Overview() {
         />
       </div>
 
-      <div className="ob-overview-grid">
-        <Panel
-          className="ob-overview-chart"
-          title="Market Activity · Equal-Weight Composite Mid"
-          action={
-            <div className="ob-tf-group" role="group" aria-label="Chart timeframe">
-              {ov.timeframes.map((tf) => (
-                <button
-                  key={tf}
-                  type="button"
-                  className={`ob-tf-btn${ov.timeframe === tf ? ' active' : ''}`}
-                  onClick={() => ov.setTimeframe(tf)}
-                >
-                  {tf}
-                </button>
-              ))}
-            </div>
-          }
-          bodyClassName="ob-chart-body"
-        >
-          <ActivityChart
-            points={ov.compositeSeries}
-            loading={ov.loading}
-            error={ov.error}
-          />
-        </Panel>
-
-        <div className="ob-overview-movers">
-          <Panel
-            title="Market Movers"
-            action={
-              <div className="ob-mover-tabs" role="tablist">
-                {[
-                  ['active', 'Active'],
-                  ['gainers', 'Gainers'],
-                  ['decliners', 'Decliners'],
-                ].map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={moverTab === id}
-                    className={`ob-mover-tab${moverTab === id ? ' active' : ''}`}
-                    onClick={() => setMoverTab(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            }
-          >
-            <MoverTable rows={moverRows} />
+      <div className="ob-overview-finance">
+        <div className="ob-overview-main">
+          <Panel className="ob-overview-carousel-panel" bodyClassName="ob-carousel-body" title="Featured">
+            <ChartCarousel
+              slides={ov.featuredSlides}
+              seriesBySymbol={ov.seriesBySymbol}
+              loading={ov.loading}
+            />
           </Panel>
 
-          <Panel title="Exchange Health">
-            <div className="ob-health-grid">
-              <div>
-                <div className="ob-health-label">Connectivity</div>
-                <div>{ov.connected ? 'Connected' : 'Offline'}</div>
-              </div>
-              <div>
-                <div className="ob-health-label">Session Mode</div>
-                <div className="mono">{ov.session?.session_mode || '—'}</div>
-              </div>
-              <div>
-                <div className="ob-health-label">Sim Tick</div>
-                <div className="mono">
-                  {worker.current_tick ?? ov.snapshot?.tick ?? '—'}
+          <div className="ob-overview-mid">
+            <Panel
+              className="ob-overview-chart"
+              title="Market · Equal-Weight Composite"
+              action={
+                <div className="ob-tf-group" role="group" aria-label="Chart timeframe">
+                  {ov.timeframes.map((tf) => (
+                    <button
+                      key={tf}
+                      type="button"
+                      className={`ob-tf-btn${ov.timeframe === tf ? ' active' : ''}`}
+                      onClick={() => ov.setTimeframe(tf)}
+                    >
+                      {tf}
+                    </button>
+                  ))}
                 </div>
-              </div>
-              <div>
-                <div className="ob-health-label">Trading Date</div>
-                <div className="mono">{worker.trading_date || ov.live?.day?.run_id || '—'}</div>
-              </div>
-              <div>
-                <div className="ob-health-label">WS Clients</div>
-                <div className="mono">
-                  {ov.health?.ws_clients ?? '—'} / {ov.health?.ws_limit ?? '—'}
-                </div>
-              </div>
-              <div>
-                <div className="ob-health-label">Worker</div>
-                <div>{worker.running ? 'Running' : 'Stopped'}</div>
-              </div>
-            </div>
-          </Panel>
-        </div>
+              }
+              bodyClassName="ob-chart-body"
+            >
+              <ActivityChart
+                points={ov.compositeSeries}
+                loading={ov.loading}
+                error={ov.error}
+              />
+            </Panel>
 
-        <div className="ob-overview-bottom">
+            <Panel
+              title="Market Movers"
+              action={
+                <div className="ob-mover-tabs" role="tablist">
+                  {[
+                    ['active', 'Active'],
+                    ['gainers', 'Gainers'],
+                    ['decliners', 'Decliners'],
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={moverTab === id}
+                      className={`ob-mover-tab${moverTab === id ? ' active' : ''}`}
+                      onClick={() => setMoverTab(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              }
+            >
+              <MoverTable rows={moverRows} />
+            </Panel>
+          </div>
+
           <Panel title="Recent Executions">
             {!ov.executions.length ? (
               <EmptyState title="No Recent Fills" detail="Tape populates as agents trade." />
@@ -213,9 +196,13 @@ export default function Overview() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ov.executions.slice(0, 14).map((ex) => (
+                    {ov.executions.slice(0, 12).map((ex) => (
                       <tr key={ex.id}>
-                        <td className="ticker">{ex.symbol}</td>
+                        <td>
+                          <Link className="ticker" to={`/?symbol=${ex.symbol}`}>
+                            {ex.symbol}
+                          </Link>
+                        </td>
                         <td className="num mono">{fmtPrice(ex.price)}</td>
                         <td className="num mono">{fmtInt(ex.quantity)}</td>
                         <td className="muted" style={{ fontSize: 11 }}>
@@ -229,26 +216,26 @@ export default function Overview() {
               </div>
             )}
           </Panel>
-
-          <Panel title="Live Activity">
-            {!ov.activity.length ? (
-              <EmptyState title="Quiet Tape" detail="Headlines and fills will appear here." />
-            ) : (
-              <ul className="ob-feed-list">
-                {ov.activity.map((ev) => (
-                  <li key={ev.id} className="ob-feed-item">
-                    <div className={`ob-feed-type is-${ev.type}`}>{ev.type}</div>
-                    <div>
-                      <div className="ob-feed-label">{ev.label}</div>
-                      {ev.meta ? <div className="ob-feed-meta">{ev.meta}</div> : null}
-                    </div>
-                    <div className="mono muted">{tickToLabel(ev.tick)}</div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
         </div>
+
+        <aside className="ob-overview-side">
+          <Panel
+            title="News & Events"
+            action={
+              <span className="muted mono" style={{ fontSize: 11 }}>
+                {worker.trading_date || 'live'}
+              </span>
+            }
+            bodyClassName="ob-news-body"
+          >
+            <MarketNewsPanel
+              headlines={ov.headlines}
+              economy={ov.economy}
+              filter={ov.newsFilter}
+              onFilterChange={ov.setNewsFilter}
+            />
+          </Panel>
+        </aside>
       </div>
     </div>
   )

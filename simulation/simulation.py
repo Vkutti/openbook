@@ -239,6 +239,13 @@ class Simulation:
         self.next_competition_event = random.randint(70, max(71, self.competition_interval))
         self.next_flow_update = self.flow_update_interval
         self._liquidity_recover_pending = False
+        # Wall-clock live desk: keep a Bloomberg-style headline cadence even when
+        # 1 sim tick = 1 wall minute (always_open). Batch/offline intervals stay as above.
+        self._live_desk_event_idx = 0
+        self._last_live_desk_event_wall = 0.0
+        self.live_desk_event_every_sec = 8.0
+        if self.live_mode:
+            self.apply_live_event_cadence()
 
         self.recent_events = []
         self.event_history = []
@@ -1134,6 +1141,134 @@ class Simulation:
         self._dirty_symbols.clear()
         return dirty
 
+    def apply_live_event_cadence(self):
+        """Compress scheduled headline intervals for live / always_open desks.
+
+        Offline batch keeps multi-day sparsity; the public desk needs news,
+        politics, and macro within minutes of open.
+        """
+        self.news_interval = 5
+        self.social_interval = 4
+        self.economic_interval = 12
+        self.sector_interval = 14
+        self.liquidity_interval = 16
+        self.politics_interval = 9
+        self.competition_interval = 8
+        self.news_sample_k = 2
+        self.social_sample_k = 2
+        self.macro_slots = [
+            (1, "open_bias"),
+            (6, "jobs"),
+            (12, "midday"),
+            (20, "cpi"),
+            (30, "fomc"),
+            (45, "gdp"),
+        ]
+        tick = max(0, int(self.current_tick or 0))
+        self.next_news_event = tick + random.randint(1, 2)
+        self.next_social_event = tick + random.randint(1, 2)
+        self.next_economic_event = tick + random.randint(2, 4)
+        self.next_sector_event = tick + random.randint(3, 5)
+        self.next_liquidity_event = tick + random.randint(3, 6)
+        self.next_politics_event = tick + random.randint(2, 4)
+        self.next_competition_event = tick + random.randint(2, 5)
+        self.live_desk_event_every_sec = 8.0
+        # Safe for checkpoint-restored sims that predate these fields.
+        self._live_desk_event_idx = int(getattr(self, "_live_desk_event_idx", 0) or 0)
+        self._last_live_desk_event_wall = float(
+            getattr(self, "_last_live_desk_event_wall", 0.0) or 0.0
+        )
+
+    def _process_live_desk_events(self):
+        """Fire a rotating headline on a wall-clock cadence (independent of sim minutes)."""
+        if not self.live_mode:
+            return
+        if not hasattr(self, "_last_live_desk_event_wall"):
+            self.apply_live_event_cadence()
+        now = time.monotonic()
+        every = float(getattr(self, "live_desk_event_every_sec", 8.0) or 8.0)
+        elapsed = now - float(self._last_live_desk_event_wall or 0.0)
+        if every > 0 and elapsed < every:
+            return
+        self._last_live_desk_event_wall = now
+        kinds = (
+            "news",
+            "social",
+            "economic",
+            "politics",
+            "competition",
+            "sector",
+            "liquidity",
+        )
+        kind = kinds[self._live_desk_event_idx % len(kinds)]
+        self._live_desk_event_idx += 1
+        tick = int(self.current_tick or 0)
+
+        if kind == "news":
+            for company in self._sample_companies(1):
+                event = generate_news_event(
+                    tick,
+                    company.name,
+                    symbol=company.symbol,
+                    product=self._profile_product(company.symbol),
+                    prefer_earnings=self._in_earnings_window(company.symbol),
+                )
+                self._fire_market_event(event, company)
+        elif kind == "social":
+            for company in self._sample_companies(1):
+                event = generate_social_event(
+                    tick,
+                    company.name,
+                    symbol=company.symbol,
+                    product=self._profile_product(company.symbol),
+                )
+                self._fire_market_event(event, company)
+        elif kind == "economic":
+            self._fire_market_event(generate_economic_event(tick, symbol=None))
+        elif kind == "politics":
+            target = next(iter(self._sample_companies(1)), None)
+            if random.random() >= 0.45:
+                target = None
+            event = generate_politics_event(
+                tick,
+                company=target,
+                sector=target.industry if target else None,
+            )
+            self._fire_market_event(event, target)
+        elif kind == "competition":
+            pair = self.competition.pick_rival_pair()
+            if pair is None:
+                return
+            a, b = pair
+            if a not in self.companies or b not in self.companies:
+                return
+            event, rival_sym = generate_competition_event(
+                tick,
+                self.companies[a].name,
+                self.companies[b].name,
+                a,
+                b,
+                product=self._profile_product(a),
+            )
+            self._fire_market_event(
+                event,
+                self.companies[a],
+                rival_company=self.companies.get(rival_sym),
+            )
+        elif kind == "sector":
+            sectors = sorted({c.industry for c in self.companies.values()})
+            if not sectors:
+                return
+            self._fire_market_event(
+                generate_sector_event(tick, random.choice(sectors))
+            )
+        elif kind == "liquidity":
+            self._fire_market_event(
+                generate_liquidity_event(
+                    tick, prefer_recover=self._liquidity_recover_pending
+                )
+            )
+
     def live_pulse(self, max_traders=48):
         """Intra-minute agent activity for the live desk (does not advance sim minutes).
 
@@ -1146,6 +1281,8 @@ class Simulation:
             self.start()
         if self._finished:
             return set()
+
+        self._process_live_desk_events()
 
         traders = self.traders
         n = len(traders)
