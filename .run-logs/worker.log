@@ -1,2 +1,5 @@
-{"ts": "2026-11-30T21:28:40Z", "level": "INFO", "logger": "ase-worker", "msg": "logging configured level=INFO"}
+{"ts": "2026-12-01T00:02:40Z", "level": "INFO", "logger": "ase-worker", "msg": "logging configured level=INFO"}
 Live worker up session=always_open scale=1.0 live_dir=/Users/venkatkutti/artificial-stock-exchange/runs/live runs_dir=/Users/venkatkutti/artificial-stock-exchange/runs
+[live-worker] [Errno 28] No space left on device
+[live-worker] [Errno 28] No space left on device: '/Users/venkatkutti/artificial-stock-exchange/runs/live/2026-11-30/ticks.idx'
+[live-worker] [Errno 28] No space left on device

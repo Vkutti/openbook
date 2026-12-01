@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   getHealth,
-  getLiveSeries,
+  getLiveComposite,
   getLiveSnapshot,
   getLiveStatus,
   getLiveStrategies,
@@ -27,7 +27,8 @@ export function useOverview(pollMs = 2000) {
   const [live, setLive] = useState(null)
   const [snapshot, setSnapshot] = useState(null)
   const [strategies, setStrategies] = useState([])
-  const [seriesBySymbol, setSeriesBySymbol] = useState({})
+  const [compositePoints, setCompositePoints] = useState([])
+  const [moverRows, setMoverRows] = useState([])
   const [timeframe, setTimeframe] = useState('24H')
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -36,33 +37,35 @@ export function useOverview(pollMs = 2000) {
   const refresh = useCallback(async ({ soft = false } = {}) => {
     if (!soft) setLoading(true)
     try {
-      const [h, sess, st, snap, strat] = await Promise.all([
-        getHealth(),
-        getSession(),
-        getLiveStatus(),
-        getLiveSnapshot(),
-        getLiveStrategies().catch(() => ({ strategies: [] })),
-      ])
+      // Fast path: health alone flips "connected"
+      const h = await getHealth()
       setHealth(h)
+
+      const [sess, st, snap, composite] = await Promise.all([
+        getSession().catch(() => null),
+        getLiveStatus().catch(() => null),
+        getLiveSnapshot().catch(() => null),
+        getLiveComposite().catch(() => null),
+      ])
       setSession(sess)
       setLive(st)
-      setSnapshot(snap)
-      setStrategies(strat.strategies || snap.strategies || [])
+      if (snap) {
+        setSnapshot(snap)
+        setStrategies(snap.strategies || [])
+      } else {
+        const strat = await getLiveStrategies().catch(() => ({ strategies: [] }))
+        setStrategies(strat.strategies || [])
+      }
+      if (composite) {
+        setCompositePoints(composite.points || [])
+        if (composite.movers?.length) setMoverRows(composite.movers)
+        else if (snap?.movers?.length) setMoverRows(snap.movers)
+      } else if (snap?.movers?.length) {
+        setMoverRows(snap.movers)
+        setCompositePoints(snap.composite || [])
+      }
       setError(null)
       setUpdatedAt(new Date())
-
-      const symbols = snap.symbols || st.day?.symbols || []
-      const seriesEntries = await Promise.all(
-        symbols.map(async (sym) => {
-          try {
-            const ser = await getLiveSeries(sym)
-            return [sym, ser]
-          } catch {
-            return [sym, null]
-          }
-        }),
-      )
-      setSeriesBySymbol(Object.fromEntries(seriesEntries))
     } catch (err) {
       setError(err.message || 'Failed to load market overview')
     } finally {
@@ -103,64 +106,40 @@ export function useOverview(pollMs = 2000) {
   }, [symbols, books, strategies, live, session])
 
   const movers = useMemo(() => {
-    const rows = symbols.map((sym) => {
+    const rows = (moverRows.length ? moverRows : symbols.map((sym) => {
       const book = books[sym] || {}
-      const pts = (seriesBySymbol[sym]?.points || []).filter(
-        (p) => (p.mid ?? p.last) != null,
-      )
-      const last = bookPrice(book)
-      const first = pts.length ? pts[0].mid ?? pts[0].last : null
-      const change = first != null && last != null && first !== 0 ? last / first - 1 : null
-      const abs = first != null && last != null ? last - first : null
       return {
         symbol: sym,
-        price: last,
-        change,
-        abs,
+        price: bookPrice(book),
+        change: null,
+        abs: null,
         volume: book.volume || 0,
-        trades: null,
         sector: book.sector,
       }
-    })
+    })).map((r) => ({
+      ...r,
+      price: r.price ?? bookPrice(books[r.symbol]),
+      volume: r.volume ?? books[r.symbol]?.volume ?? 0,
+      sector: r.sector ?? books[r.symbol]?.sector,
+    }))
     const withChange = rows.filter((r) => r.change != null)
     const mostActive = [...rows].sort((a, b) => b.volume - a.volume)
     const gainers = [...withChange].sort((a, b) => b.change - a.change)
     const decliners = [...withChange].sort((a, b) => a.change - b.change)
     return { mostActive, gainers, decliners }
-  }, [symbols, books, seriesBySymbol])
+  }, [moverRows, symbols, books])
 
   const compositeSeries = useMemo(() => {
-    // Equal-weight mid composite across listed symbols (real series only).
-    // Prefer wall_ts so live pulse points don't collapse onto the same sim tick.
-    const bucketKey = (p) => {
-      if (p.wall_ts != null && Number(p.wall_ts) > 1e9) {
-        return Math.floor(Number(p.wall_ts))
-      }
-      if (p.live_seq != null) return Number(p.tick) * 1_000_000 + Number(p.live_seq)
-      return Number(p.tick)
-    }
-    const tickMap = new Map()
-    for (const sym of symbols) {
-      for (const p of seriesBySymbol[sym]?.points || []) {
-        const px = p.mid ?? p.last
-        if (px == null) continue
-        const key = bucketKey(p)
-        const bucket = tickMap.get(key) || { tick: key, sum: 0, n: 0 }
-        bucket.sum += Number(px)
-        bucket.n += 1
-        tickMap.set(key, bucket)
-      }
-    }
-    let points = [...tickMap.values()]
-      .sort((a, b) => a.tick - b.tick)
-      .map((b) => ({ tick: b.tick, value: b.sum / b.n }))
-
+    let points = (compositePoints || []).map((p) => ({
+      tick: p.tick,
+      value: p.value,
+    }))
     const window = TICKS[timeframe]
     if (window != null && points.length > window) {
       points = points.slice(-window)
     }
     return points
-  }, [symbols, seriesBySymbol, timeframe])
+  }, [compositePoints, timeframe])
 
   const executions = useMemo(() => {
     const tape = [...(snapshot?.tape || [])].reverse()

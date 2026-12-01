@@ -29,6 +29,7 @@ async function request(path, options = {}) {
   try {
     res = await fetch(`${API_BASE}${path}`, {
       headers: { Accept: 'application/json', ...(options.headers || {}) },
+      credentials: 'include',
       ...options,
     })
   } catch {
@@ -44,6 +45,7 @@ async function request(path, options = {}) {
     }
     throw new Error(detail || `HTTP ${res.status}`)
   }
+  if (res.status === 204) return null
   return res.json()
 }
 
@@ -104,8 +106,48 @@ export function getLiveStrategies() {
   return request('/live/strategies')
 }
 
+export function getLiveComposite() {
+  return request('/live/composite')
+}
+
 export function getLivePortfolio() {
   return request('/live/portfolio')
+}
+
+export function login(username, password) {
+  return request('/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  })
+}
+
+export function logout() {
+  return request('/auth/logout', { method: 'POST' })
+}
+
+export function getMe() {
+  return request('/me')
+}
+
+export function getMyPortfolio() {
+  return request('/me/portfolio')
+}
+
+export function getMyFills() {
+  return request('/me/fills')
+}
+
+export function placeOrder(body) {
+  return request('/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export function cancelOrder(orderId) {
+  return request(`/orders/${encodeURIComponent(orderId)}`, { method: 'DELETE' })
 }
 
 export function getLiveEconomy() {

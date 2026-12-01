@@ -13,11 +13,12 @@ import logging
 import os
 import re
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.logging_setup import configure_logging
@@ -43,6 +44,7 @@ from simulation.day_store import (
 )
 from simulation.calendar import next_open, phase_from_calendar
 from simulation.clock import RealClock
+from api.live_cache import get_cached_series, get_desk_bundle
 from simulation.live_recorder import live_root
 from simulation.portfolio_public import build_live_portfolio_payload
 from simulation.recorder import DEFAULT_RUNS_DIR
@@ -171,8 +173,8 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=False,
-    allow_methods=["GET", "OPTIONS"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -389,17 +391,11 @@ def live_snapshot(tape_limit: int = Query(50, ge=1, le=200)):
     day = current_day_meta(runs_dir=RUNS_DIR)
     if day is not None:
         tick = int(day.get("max_tick") or 0)
-        snap = snapshot_day(
+        bundle = get_desk_bundle(
             day["run_id"], tick, runs_dir=RUNS_DIR, tape_limit=tape_limit
         )
+        snap = bundle["snapshot"]
         snap["seed"] = None
-        # Attach public strategy aggregates (Agent Radar). snapshot_day alone omits them.
-        try:
-            snap["strategies"] = strategies_day(
-                day["run_id"], runs_dir=RUNS_DIR, to_tick=tick
-            ).get("strategies") or []
-        except FileNotFoundError:
-            snap["strategies"] = []
         _assert_observation_contract(snap)
         return snap
     if HUB.engine is not None:
@@ -416,8 +412,9 @@ def live_series(symbol: str = Query(..., min_length=1, max_length=16)):
     symbol = symbol.upper()
     day = current_day_meta(runs_dir=RUNS_DIR)
     if day is not None:
+        tick = int(day.get("max_tick") or 0)
         try:
-            return series_day(day["run_id"], symbol, runs_dir=RUNS_DIR)
+            return get_cached_series(day["run_id"], symbol, tick, runs_dir=RUNS_DIR)
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     if HUB.engine is not None:
@@ -428,11 +425,32 @@ def live_series(symbol: str = Query(..., min_length=1, max_length=16)):
     raise HTTPException(status_code=503, detail="no live series")
 
 
+@app.get("/live/composite")
+def live_composite():
+    """Equal-weight mid composite + movers from one cached desk pass."""
+    day = current_day_meta(runs_dir=RUNS_DIR)
+    if day is None:
+        raise HTTPException(status_code=503, detail="no live day")
+    tick = int(day.get("max_tick") or 0)
+    bundle = get_desk_bundle(day["run_id"], tick, runs_dir=RUNS_DIR)
+    snap = bundle["snapshot"]
+    return {
+        "ok": True,
+        "seed": None,
+        "tick": snap.get("tick"),
+        "points": snap.get("composite") or [],
+        "movers": snap.get("movers") or [],
+        "strategies": snap.get("strategies") or [],
+    }
+
+
 @app.get("/live/strategies")
 def live_strategies():
     day = current_day_meta(runs_dir=RUNS_DIR)
     if day is not None:
-        return strategies_day(day["run_id"], runs_dir=RUNS_DIR)
+        tick = int(day.get("max_tick") or 0)
+        bundle = get_desk_bundle(day["run_id"], tick, runs_dir=RUNS_DIR)
+        return {"strategies": bundle.get("strategies") or []}
     if HUB.engine is not None:
         view = HUB.snapshot()
         return {"strategies": view.get("strategies") or []}
@@ -787,6 +805,177 @@ async def play_run(websocket: WebSocket, run_id: str):
         return
     finally:
         _release_ws()
+
+
+# --- Phase 4: auth + paper trading -------------------------------------------------
+
+from pydantic import BaseModel, Field
+
+from api.auth import (
+    MAX_ORDER_NOTIONAL,
+    MAX_ORDER_QTY,
+    clear_session_cookie,
+    current_user,
+    enqueue_inbound,
+    load_paper_account,
+    mint_session,
+    register_or_login,
+    set_session_cookie,
+)
+import uuid as _uuid
+
+
+class LoginBody(BaseModel):
+    username: str = Field(min_length=2, max_length=32)
+    password: str = Field(min_length=4, max_length=128)
+
+
+class OrderBody(BaseModel):
+    symbol: str = Field(min_length=1, max_length=16)
+    side: str = Field(pattern="(?i)^(BUY|SELL)$")
+    type: str = Field(default="LIMIT", pattern="(?i)^(LIMIT|MARKET)$")
+    quantity: int = Field(gt=0, le=MAX_ORDER_QTY)
+    price: Optional[float] = None
+
+
+@app.post("/auth/login")
+def auth_login(body: LoginBody, response: Response):
+    user = register_or_login(body.username, body.password)
+    token = mint_session(user["user_id"], user["username"])
+    set_session_cookie(response, token)
+    return {"ok": True, "user": user, "seed": None}
+
+
+@app.post("/auth/logout")
+def auth_logout(response: Response):
+    clear_session_cookie(response)
+    return {"ok": True}
+
+
+@app.get("/me")
+def me(user: dict = Depends(current_user)):
+    return {"ok": True, "user": user, "seed": None}
+
+
+@app.get("/me/portfolio")
+def me_portfolio(user: dict = Depends(current_user)):
+    account = load_paper_account(user["user_id"])
+    marks = {}
+    day = current_day_meta(runs_dir=RUNS_DIR)
+    if day is not None:
+        try:
+            bundle = get_desk_bundle(
+                day["run_id"], int(day.get("max_tick") or 0), runs_dir=RUNS_DIR
+            )
+            books = (bundle.get("snapshot") or {}).get("books") or {}
+            for sym, book in books.items():
+                marks[sym] = book.get("mid") or book.get("last")
+        except Exception:
+            marks = {}
+    holdings = []
+    securities = 0.0
+    for sym, qty in (account.get("shares") or {}).items():
+        q = int(qty or 0)
+        if q <= 0:
+            continue
+        mark = float(marks.get(sym) or 0.0)
+        mv = q * mark
+        securities += mv
+        holdings.append(
+            {
+                "symbol": sym,
+                "shares": q,
+                "mark": mark,
+                "market_value": round(mv, 2),
+            }
+        )
+    cash = float(account.get("cash") or 0)
+    mtm = cash + securities
+    return {
+        "ok": True,
+        "seed": None,
+        "user_id": account["user_id"],
+        "username": account.get("username"),
+        "equity": {
+            "mtm": round(mtm, 2),
+            "cash": round(cash, 2),
+            "securities_value": round(securities, 2),
+        },
+        "holdings": holdings,
+        "fills": (account.get("fills") or [])[-50:],
+    }
+
+
+@app.get("/me/fills")
+def me_fills(user: dict = Depends(current_user)):
+    account = load_paper_account(user["user_id"])
+    return {"ok": True, "seed": None, "fills": account.get("fills") or []}
+
+
+@app.post("/orders")
+def place_paper_order(body: OrderBody, user: dict = Depends(current_user)):
+    symbol = body.symbol.upper()
+    side = body.side.upper()
+    otype = body.type.upper()
+    if otype == "LIMIT" and body.price is None:
+        raise HTTPException(status_code=400, detail="limit orders require price")
+    if body.quantity > MAX_ORDER_QTY:
+        raise HTTPException(status_code=400, detail="quantity exceeds max")
+    px = float(body.price) if body.price is not None else None
+    if px is not None and px * body.quantity > MAX_ORDER_NOTIONAL:
+        raise HTTPException(status_code=400, detail="notional exceeds max")
+    account = load_paper_account(user["user_id"])
+    if side == "BUY":
+        # Rough buying-power check (mark or limit)
+        est = px if px is not None else 0.0
+        if est <= 0:
+            day = current_day_meta(runs_dir=RUNS_DIR)
+            if day is not None:
+                try:
+                    bundle = get_desk_bundle(
+                        day["run_id"], int(day.get("max_tick") or 0), runs_dir=RUNS_DIR
+                    )
+                    book = ((bundle.get("snapshot") or {}).get("books") or {}).get(symbol) or {}
+                    est = float(book.get("best_ask") or book.get("mid") or book.get("last") or 0)
+                except Exception:
+                    est = 0.0
+        need = est * body.quantity * 1.05
+        if need > float(account.get("cash") or 0):
+            raise HTTPException(status_code=400, detail="insufficient buying power")
+    else:
+        owned = int((account.get("shares") or {}).get(symbol) or 0)
+        if body.quantity > owned:
+            raise HTTPException(status_code=400, detail="insufficient shares")
+
+    order_id = str(_uuid.uuid4())
+    payload = {
+        "order_id": order_id,
+        "user_id": user["user_id"],
+        "username": user["username"],
+        "symbol": symbol,
+        "side": side,
+        "type": otype,
+        "quantity": int(body.quantity),
+        "price": px,
+        "action": "submit",
+        "enqueued_at": time.time(),
+    }
+    enqueue_inbound(payload)
+    return {"ok": True, "order": payload, "seed": None}
+
+
+@app.delete("/orders/{order_id}")
+def cancel_paper_order(order_id: str, user: dict = Depends(current_user)):
+    # Cancel all resting for user (order_id recorded for audit)
+    payload = {
+        "order_id": order_id,
+        "user_id": user["user_id"],
+        "username": user["username"],
+        "action": "cancel",
+        "enqueued_at": time.time(),
+    }
+    enqueue_inbound(payload)
+    return {"ok": True, "cancelled": order_id, "seed": None}
 
 
 def create_app(runs_dir: Optional[Path] = None):

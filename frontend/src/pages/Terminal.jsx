@@ -9,6 +9,7 @@ import OrderBook from '../components/OrderBook'
 import Tape from '../components/Tape'
 import Headlines from '../components/Headlines'
 import AgentRadar from '../components/AgentRadar'
+import OrderTicket from '../components/OrderTicket'
 import Scrubber from '../components/Scrubber'
 import DaySummaryCard from '../components/DaySummaryCard'
 import { getLiveEconomy } from '../api/client'
@@ -237,6 +238,14 @@ export default function Terminal() {
         </div>
 
         <div className="side-stack">
+          <div className="panel">
+            <div className="panel-header">
+              <span>Paper ticket</span>
+            </div>
+            <div className="panel-body">
+              <OrderTicket symbol={symbol} book={book} />
+            </div>
+          </div>
           <div className="panel">
             <div className="panel-header">
               <span>Headlines</span>

@@ -357,6 +357,14 @@ class LiveRunner:
                     dirty,
                     force_all=(self.simulation.current_tick != prev_tick),
                 )
+            try:
+                from simulation.paper_bridge import drain_inbound_orders
+
+                drain_inbound_orders(
+                    self.simulation, runs_dir=self.runs_dir, max_orders=32
+                )
+            except Exception:
+                pass
             self._maybe_emit_portfolio(
                 self.simulation.current_tick, force=catching_up
             )

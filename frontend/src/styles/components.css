@@ -367,3 +367,69 @@
 .ob-search input::placeholder {
   color: var(--ob-faint);
 }
+
+.ob-ticket {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+.ob-ticket-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.ob-ticket-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ob-ticket-row button {
+  border: 1px solid var(--ob-border);
+  background: var(--ob-surface);
+  color: var(--ob-text);
+  border-radius: var(--ob-radius);
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ob-ticket-row button.active {
+  border-color: var(--ob-chart);
+}
+.ob-ticket-row button.active.bull {
+  border-color: var(--ob-bull);
+  color: var(--ob-bull);
+}
+.ob-ticket-row button.active.bear {
+  border-color: var(--ob-bear);
+  color: var(--ob-bear);
+}
+.ob-ticket-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ob-muted);
+}
+.ob-ticket-field input {
+  background: var(--ob-elevated);
+  border: 1px solid var(--ob-border);
+  color: var(--ob-text);
+  border-radius: var(--ob-radius);
+  padding: 6px 8px;
+}
+.ob-ticket-submit {
+  border: 1px solid var(--ob-chart);
+  background: color-mix(in srgb, var(--ob-chart) 18%, transparent);
+  color: var(--ob-text);
+  border-radius: var(--ob-radius);
+  padding: 8px 10px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.ob-ticket-submit:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ob-ticket-msg {
+  font-size: 11px;
+}
