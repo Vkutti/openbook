@@ -1,111 +1,110 @@
 # Deploy
 
-Two shapes:
-
 | Shape | When |
 |-------|------|
-| **Railway (v1 prod)** | Single Docker service: API + **embedded** live worker + volume at `/data` |
-| **Docker Compose** | Sibling `worker` + `api` sharing `ase-data` (local / multi-process reference) |
+| **Fly.io (recommended prod)** | Single Docker Machine: API + **embedded** live worker + volume at `/data` (always-on) |
+| **Railway** | Same shape; free plan **sleeps** when idle |
+| **Docker Compose** | Sibling `worker` + `api` sharing `ase-data` (local / multi-process) |
 
 Frontend ships on **Vercel** and talks to the public API origin via `VITE_API_BASE`.
 
 Prefer deploys / restarts **outside** 9:30–16:00 America/New_York if you use `ASE_SESSION=nyse`.
 
-## First production deploy (Railway + Vercel)
-
-**Live v1 (Dec 2026):**
+## Live URLs
 
 | Piece | URL |
 |-------|-----|
 | Frontend | https://openbook-ten-nu.vercel.app |
-| API | https://openbook-production-17af0e6a.up.railway.app |
+| API (Railway, legacy) | https://openbook-production-17af0e6a.up.railway.app |
+| API (Fly) | https://openbook-ase.fly.dev |
 
-Railway project `openbook` uses a volume at `/data`, embedded worker, `ASE_SESSION=always_open`. Vercel project root is `frontend`.
+---
+
+## Fly.io + Vercel (always-on)
+
+Repo already has root [`fly.toml`](../fly.toml), root [`Dockerfile`](../Dockerfile), and [`.github/workflows/fly-deploy.yml`](../.github/workflows/fly-deploy.yml).
 
 ### 0. Prerequisites
 
-- Supabase project with paper migrations applied ([SUPABASE.md](SUPABASE.md) / `supabase/migrations/`).
-- Repo pushed to GitHub (or deploy from local with Railway/Vercel CLIs logged in).
-- Copy [`.env.example`](../.env.example) as a checklist — never commit real secrets.
+- Supabase project with paper migrations applied ([SUPABASE.md](SUPABASE.md)).
+- Repo on GitHub: `https://github.com/Vkutti/artificial-stock-exchange`
+- Copy [`.env.example`](../.env.example) as a secrets checklist — never commit real secrets.
+- Fly account with a **payment method** ([fly.io/trial](https://fly.io/trial)). Trial orgs without a card **stop Machines after ~5 minutes**, which kills the live desk even with `auto_stop_machines = "off"`.
 
-### 1. Railway (backend)
-
-1. Create a Railway project from this repo (Dockerfile at repo root).
-2. Attach a **volume** with mount path `/data` (so `ASE_RUNS_DIR=/data/runs` persists).
-3. Set variables (at minimum):
-
-   ```bash
-   ASE_PRODUCTION=1
-   ASE_SESSION=always_open
-   ASE_RUNS_DIR=/data/runs
-   ASE_LOG_JSON=1
-   ASE_MAX_WS=64
-   ASE_AUTH_BACKEND=supabase
-   ASE_CORS_ORIGINS=https://YOUR_VERCEL_APP.vercel.app
-   DATABASE_URL=…
-   SUPABASE_URL=…
-   SUPABASE_JWT_SECRET=…   # JWKS URL or HS256 secret
-   SUPABASE_SECRET_KEY=…
-   ```
-
-   Do **not** set `ASE_LIVE=0` or `ASE_SEPARATE_WORKER=1` on this service (embedded worker).
-   Do **not** set `ASE_SEED` in production.
-
-   **Postgres from Railway:** the direct `db.*.supabase.co` host is IPv6-only.
-   Either set `DATABASE_URL` to the Supabase **Session pooler** (IPv4) from
-   Dashboard → Connect, or enable Outbound IPv6 on the Railway service
-   (`railway outbound-network ipv6 enable` + GraphQL `ipv6EgressEnabled`).
-
-   **Free plan sleep:** Railway may freeze the container when idle. The live
-   runner re-anchors after long wall-clock gaps instead of replaying hours of
-   ticks. Expect a cold `/health` 502 while the service wakes; keep traffic on
-   the desk or upgrade if you need always-on.
-
-4. Deploy; note the public HTTPS origin (e.g. `https://….up.railway.app`).
-5. Smoke:
-
-   ```bash
-   curl -fsS https://YOUR_RAILWAY_HOST/health
-   curl -fsS https://YOUR_RAILWAY_HOST/auth/mode
-   ```
-
-   Expect `production: true`, `live_worker.running: true` (after warmup), and `mode: supabase` with `database: true`.
-
-CLI sketch (after `railway login`):
+### 1. One-time Fly bootstrap (CLI)
 
 ```bash
-railway init   # or link existing project
-railway volume add --mount-path /data   # if not added in dashboard
-railway variables set ASE_PRODUCTION=1 ASE_SESSION=always_open …
-railway up
+# https://fly.io/docs/hands-on/install-flyctl/
+fly auth login
+
+fly apps create openbook-ase          # skip if name taken; edit fly.toml app =
+fly volumes create ase_data --size 3 --region iad
+
+fly secrets set \
+  ASE_CORS_ORIGINS=https://openbook-ten-nu.vercel.app \
+  DATABASE_URL='postgresql://postgres.PROJECT:PASS@aws-0-REGION.pooler.supabase.com:5432/postgres' \
+  SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
+  SUPABASE_JWT_SECRET=https://YOUR_PROJECT.supabase.co/auth/v1/.well-known/jwks.json \
+  SUPABASE_SECRET_KEY=your-supabase-secret-key
+
+fly deploy
+curl -fsS https://openbook-ase.fly.dev/health
 ```
 
-### 2. Vercel (frontend)
+**Important:**
 
-1. New Vercel project; **Root Directory** = `frontend` (preferred).
-   If Root Directory is left as `/`, the repo-root `vercel.json` installs/builds
-   `frontend/` for you — either setup works.
-2. Build / env variables:
+- Do **not** set `ASE_LIVE=0` or `ASE_SEPARATE_WORKER=1` (embedded worker).
+- Do **not** set `ASE_SEED` in production.
+- Prefer Supabase **Session pooler** for `DATABASE_URL` (IPv4).
+- `fly.toml` sets `auto_stop_machines = "off"` and `min_machines_running = 1` so the desk stays up.
+- Machine size defaults to **1GB RAM** (`[[vm]]`); scale up if the worker OOMs.
 
+Non-secret defaults live in `fly.toml` `[env]` (`ASE_PRODUCTION`, `ASE_SESSION=always_open`, etc.).
+
+### 2. Deploy from GitHub
+
+1. Create a deploy token: `fly tokens create deploy -x 999999h`
+2. GitHub → repo → **Settings → Secrets and variables → Actions** → New repository secret:
+   - Name: `FLY_API_TOKEN`
+   - Value: the token
+3. Push to `main` (paths under `api/`, `Dockerfile`, `fly.toml`, …) or run the **Fly Deploy** workflow manually (**Actions → Fly Deploy → Run workflow**).
+
+### 3. Point Vercel at Fly
+
+1. Vercel project → Environment Variables:
    ```bash
-   VITE_API_BASE=https://YOUR_RAILWAY_HOST
+   VITE_API_BASE=https://openbook-ase.fly.dev
    VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
    VITE_SUPABASE_PUBLISHABLE_KEY=…
    ```
-
-   `VITE_*` are **build-time** — redeploy the frontend if the API URL changes.
-3. Deploy; note the production origin.
-4. Put that origin into Railway `ASE_CORS_ORIGINS` (comma-separated if you also allow preview URLs). Redeploy the API if CORS was empty on first boot.
-5. Confirm Supabase Auth redirect URLs allow your Vercel origin (and `/?account=1` if using password reset).
+2. Redeploy the frontend (`VITE_*` are **build-time**).
+3. Ensure Fly `ASE_CORS_ORIGINS` includes `https://openbook-ten-nu.vercel.app` (and preview origins if needed).
+4. Supabase Auth redirect allowlist should include the Vercel origin.
 
 See [`frontend/.env.production.example`](../frontend/.env.production.example).
 
-### 3. End-to-end smoke
+### 4. Smoke
+
+```bash
+curl -fsS https://openbook-ase.fly.dev/health
+curl -fsS https://openbook-ase.fly.dev/auth/mode
+```
+
+Expect `production: true`, then after warmup `live_worker.ok: true` / `running: true`, and `mode: supabase`.
 
 - Site title **OpenBook**; Account sign-in works.
-- Terminal / Overview show live books.
+- Overview / Terminal show live books and headlines.
 - Trade: place a limit → working orders → cancel restores cash.
-- With Terminal open, `/health` `ws_clients` should be &gt; 0.
+
+---
+
+## Railway (optional / legacy)
+
+Same Docker shape: volume at `/data`, embedded worker, `ASE_SESSION=always_open`.
+
+Free plan requires **serverless sleep** — cold `/health` may 502 while waking. Prefer Fly for always-on.
+
+Variables match the Fly secrets list above. Do not set `ASE_LIVE=0` / `ASE_SEPARATE_WORKER=1`.
 
 ---
 
@@ -129,15 +128,11 @@ Key env:
 - Do **not** set `ASE_SEED` in production
 - **Supabase:** `DATABASE_URL`, `SUPABASE_JWT_SECRET`, `ASE_AUTH_BACKEND=supabase` on API + worker; frontend `VITE_SUPABASE_URL` + `VITE_SUPABASE_PUBLISHABLE_KEY` (see [SUPABASE.md](SUPABASE.md))
 
-Fly.io template: `deploy/fly.toml.example` (attach a volume at `/data`).
-
 ## Frontend (Vercel) — details
 
-From `frontend/`:
-
-1. Set env `VITE_API_BASE=https://<your-api-host>` (build-time).
-2. Deploy (`vercel` or Git integration). `vercel.json` SPA-rewrites `/` → `index.html`.
-3. Put that Vercel origin into the API’s `ASE_CORS_ORIGINS`.
+1. Prefer **Root Directory** = `frontend`. Root `vercel.json` also builds `frontend/` if Root Directory is `/`.
+2. Set `VITE_API_BASE=https://<your-api-host>` (Fly or Railway).
+3. Deploy; put that Vercel origin into the API’s `ASE_CORS_ORIGINS`.
 
 Locally leave `VITE_API_BASE` unset — Vite proxies `/api` and `/ws` to `127.0.0.1:8000`.
 
@@ -147,3 +142,4 @@ Locally leave `VITE_API_BASE` unset — Vite proxies `/api` and `/ws` to `127.0.
 - Worker restart resumes from the latest checkpoint under the volume.
 - `/health` reports `ws_clients`, `ws_limit`, `production`, and current live day.
 - Over-cap WebSocket clients get close code **1013**.
+- After long freezes/sleep, the live runner re-anchors instead of replaying hours of ticks.
