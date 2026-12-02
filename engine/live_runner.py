@@ -100,6 +100,9 @@ class LiveRunner:
         # Paper Postgres drain must never block the desk; back off after failures.
         self._paper_backoff_until = 0.0
         self.paper_fail_backoff_sec = 5.0
+        # After Railway sleep, skip long catch-up (keep desk live).
+        # Default 30 sim minutes ≈ half hour wall at time_scale=1.
+        self.max_always_open_catchup = 30
 
         self.simulation.live_mode = True
         if self.recorder is not None:
@@ -142,18 +145,36 @@ class LiveRunner:
         if loaded is None:
             self._restored = True  # nothing to restore; don't retry forever
             return False
-        sim, tick = loaded
-        sim.live_mode = True
-        sim.recorder = self.recorder
-        # Checkpoint may carry batch-sparse next_* schedules — retarget for the desk.
-        if hasattr(sim, "apply_live_event_cadence"):
-            sim.apply_live_event_cadence()
-        self.simulation = sim
-        self.recorder.truncate_to_tick(tick)
-        self._last_checkpoint_tick = tick
-        self._last_flushed_tick = tick
-        self._restored = True
-        return True
+        try:
+            sim, tick = loaded
+            sim.live_mode = True
+            sim.recorder = self.recorder
+            # Checkpoint may carry batch-sparse next_* schedules — retarget for the desk.
+            if hasattr(sim, "apply_live_event_cadence"):
+                sim.apply_live_event_cadence()
+            self.simulation = sim
+            self.recorder.truncate_to_tick(tick)
+            self._last_checkpoint_tick = tick
+            self._last_flushed_tick = tick
+            self._restored = True
+            return True
+        except Exception:
+            import logging
+
+            logging.getLogger("ase-worker").exception(
+                "checkpoint restore failed; continuing without restore"
+            )
+            # Avoid retrying a corrupt log/checkpoint on every poll.
+            self._restored = True
+            # Ensure the recorder handle is open for append after a failed truncate.
+            try:
+                if self.recorder is not None and getattr(self.recorder, "_fh", None) is None:
+                    self.recorder._fh = open(
+                        self.recorder.events_path, "a", encoding="utf-8"
+                    )
+            except Exception:
+                pass
+            return False
 
     def _maybe_checkpoint(self, force: bool = False):
         if self.recorder is None:
@@ -332,6 +353,17 @@ class LiveRunner:
 
         catching_up = False
         prev_tick = self.simulation.current_tick
+        # Free-tier sleep / long pause: wall clock jumps while the process is frozen.
+        # Never replay hours of sim minutes — re-anchor and resume from current tick.
+        max_catchup = int(getattr(self, "max_always_open_catchup", 30) or 30)
+        if (
+            self.session_mode == "always_open"
+            and target is not None
+            and target - self.simulation.current_tick > max_catchup
+        ):
+            self._reanchor_always_open_epoch(now, self.simulation.current_tick)
+            target, session_minute, phase = self.target_tick_at(now)
+
         if target is not None:
             self._ensure_horizon(target)
             if self.simulation.current_tick < target:

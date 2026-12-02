@@ -162,6 +162,12 @@ async def lifespan(app: FastAPI):
     WORKER.stop()
     TAILER.stop()
     HUB.stop()
+    try:
+        from api.db import close_pool
+
+        close_pool()
+    except Exception:
+        log.exception("db pool shutdown failed")
     log.info("api stop")
 
 

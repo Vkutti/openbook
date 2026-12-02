@@ -67,7 +67,8 @@ class LiveDayRecorder:
         self._min_tick = None
         self._max_tick = None
         self._last_book_wall = {}  # symbol -> monotonic time
-        self._book_interval_sec = 1.0
+        # 1s was fine locally; on Railway free tier it ballooned events.jsonl to 100MB+.
+        self._book_interval_sec = float(os.environ.get("ASE_BOOK_INTERVAL_SEC", "2.0"))
         self._closed = False
 
         append = self.events_path.is_file() and self.events_path.stat().st_size > 0
@@ -342,11 +343,19 @@ class LiveDayRecorder:
         if self.events_path.is_file():
             with open(self.events_path, encoding="utf-8") as f:
                 for line in f:
-                    if not line.strip():
+                    raw = line.strip()
+                    if not raw:
                         continue
-                    event = json.loads(line)
-                    if int(event["tick"]) <= max_tick:
-                        kept.append(line if line.endswith("\n") else line + "\n")
+                    try:
+                        event = json.loads(raw)
+                    except json.JSONDecodeError:
+                        # Truncated trailing line from an abrupt container stop
+                        continue
+                    try:
+                        if int(event["tick"]) <= max_tick:
+                            kept.append(raw + "\n")
+                    except (KeyError, TypeError, ValueError):
+                        continue
 
         tmp = self.events_path.with_suffix(".jsonl.tmp")
         with open(tmp, "w", encoding="utf-8") as f:
@@ -359,8 +368,11 @@ class LiveDayRecorder:
         self._max_tick = None
         self._offset = 0
         for line in kept:
-            event = json.loads(line)
-            tick = int(event["tick"])
+            try:
+                event = json.loads(line)
+                tick = int(event["tick"])
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+                continue
             if tick not in self._tick_offsets:
                 self._tick_offsets[tick] = self._offset
             self._offset += len(line.encode("utf-8"))

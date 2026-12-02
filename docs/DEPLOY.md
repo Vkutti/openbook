@@ -54,7 +54,12 @@ Railway project `openbook` uses a volume at `/data`, embedded worker, `ASE_SESSI
    **Postgres from Railway:** the direct `db.*.supabase.co` host is IPv6-only.
    Either set `DATABASE_URL` to the Supabase **Session pooler** (IPv4) from
    Dashboard → Connect, or enable Outbound IPv6 on the Railway service
-   (`railway outbound-network ipv6 enable` then `railway environment edit`).
+   (`railway outbound-network ipv6 enable` + GraphQL `ipv6EgressEnabled`).
+
+   **Free plan sleep:** Railway may freeze the container when idle. The live
+   runner re-anchors after long wall-clock gaps instead of replaying hours of
+   ticks. Expect a cold `/health` 502 while the service wakes; keep traffic on
+   the desk or upgrade if you need always-on.
 
 4. Deploy; note the public HTTPS origin (e.g. `https://….up.railway.app`).
 5. Smoke:
@@ -77,7 +82,9 @@ railway up
 
 ### 2. Vercel (frontend)
 
-1. New Vercel project; **Root Directory** = `frontend`.
+1. New Vercel project; **Root Directory** = `frontend` (preferred).
+   If Root Directory is left as `/`, the repo-root `vercel.json` installs/builds
+   `frontend/` for you — either setup works.
 2. Build / env variables:
 
    ```bash

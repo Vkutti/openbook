@@ -83,16 +83,23 @@ class LiveWorker:
     def start(self):
         if self.running:
             return
-        self._build()
         self._stop.clear()
 
         def _loop():
+            import logging
+
+            log = logging.getLogger("ase-worker")
+            try:
+                self._build()
+            except Exception:
+                log.exception("live worker build failed")
+                return
             interval = max(0.05, self.step_ms / 1000.0)
             while not self._stop.is_set():
                 try:
                     self.runner.poll()
-                except Exception as exc:  # noqa: BLE001
-                    print(f"[live-worker] {exc}", flush=True)
+                except Exception:
+                    log.exception("live worker poll failed")
                 self._stop.wait(interval)
 
         self._thread = threading.Thread(target=_loop, name="ase-live-worker", daemon=True)
@@ -101,15 +108,30 @@ class LiveWorker:
     def stop(self):
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout=3.0)
+            self._thread.join(timeout=5.0)
             self._thread = None
         if self.runner is not None:
-            self.runner.close()
+            try:
+                self.runner.close()
+            except Exception:
+                pass
 
     def status(self) -> dict:
-        if self.runner is None or self.runner.status is None:
-            return {"ok": False, "running": self.running}
+        if self.runner is None:
+            return {
+                "ok": False,
+                "running": self.running,
+                "booting": self.running,
+            }
         s = self.runner.status
+        if s is None:
+            return {
+                "ok": False,
+                "running": self.running,
+                "booting": True,
+                "session_mode": self.session_mode,
+                "time_scale": self.time_scale,
+            }
         return {
             "ok": True,
             "running": self.running,

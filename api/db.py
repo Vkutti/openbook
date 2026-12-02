@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import threading
 from contextlib import contextmanager
 from typing import Any, Iterator, Optional
 
 _pool = None
+_pool_lock = threading.Lock()
+_log = logging.getLogger("ase-db")
 
 
 def database_url() -> Optional[str]:
@@ -27,31 +31,48 @@ def _get_pool():
     global _pool
     if _pool is not None:
         return _pool
-    url = database_url()
-    if not url:
-        raise RuntimeError("DATABASE_URL / SUPABASE_DB_URL is not set")
-    from psycopg.rows import dict_row
-    from psycopg_pool import ConnectionPool
+    with _pool_lock:
+        if _pool is not None:
+            return _pool
+        url = database_url()
+        if not url:
+            raise RuntimeError("DATABASE_URL / SUPABASE_DB_URL is not set")
+        from psycopg.rows import dict_row
+        from psycopg_pool import ConnectionPool
 
-    # Short checkout timeout: never stall the live poll loop (~1Hz desk) when
-    # Postgres is unreachable (e.g. IPv6-only direct host from Railway).
-    checkout_timeout = float(os.environ.get("ASE_DB_POOL_TIMEOUT", "2"))
-    connect_timeout = int(os.environ.get("ASE_DB_CONNECT_TIMEOUT", "3"))
-    _pool = ConnectionPool(
-        conninfo=url,
-        min_size=1,
-        max_size=int(os.environ.get("ASE_DB_POOL_MAX", "8")),
-        timeout=max(0.5, checkout_timeout),
-        kwargs={
-            "row_factory": dict_row,
-            "connect_timeout": max(1, connect_timeout),
-        },
-        open=True,
-        # Recycle before Supabase idle closes
-        max_lifetime=60 * 25,
-        max_idle=60 * 5,
-    )
-    return _pool
+        # Short checkout timeout: never stall the live poll loop (~1Hz desk) when
+        # Postgres is unreachable (e.g. IPv6-only direct host from Railway).
+        checkout_timeout = float(os.environ.get("ASE_DB_POOL_TIMEOUT", "2"))
+        connect_timeout = int(os.environ.get("ASE_DB_CONNECT_TIMEOUT", "3"))
+        _pool = ConnectionPool(
+            conninfo=url,
+            min_size=1,
+            max_size=int(os.environ.get("ASE_DB_POOL_MAX", "8")),
+            timeout=max(0.5, checkout_timeout),
+            kwargs={
+                "row_factory": dict_row,
+                "connect_timeout": max(1, connect_timeout),
+            },
+            open=True,
+            # Recycle before Supabase idle closes
+            max_lifetime=60 * 25,
+            max_idle=60 * 5,
+        )
+        return _pool
+
+
+def close_pool():
+    """Close the process pool cleanly (avoids ConnectionPool.__del__ join noise)."""
+    global _pool
+    with _pool_lock:
+        pool = _pool
+        _pool = None
+    if pool is None:
+        return
+    try:
+        pool.close(timeout=2.0)
+    except Exception:
+        _log.exception("db pool close failed")
 
 
 @contextmanager

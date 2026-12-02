@@ -1,0 +1,10 @@
+{
+  "name": "openbook",
+  "private": true,
+  "description": "Monorepo root — SPA lives in frontend/. Prefer Vercel Root Directory = frontend.",
+  "scripts": {
+    "build": "npm run build --prefix frontend",
+    "dev": "npm run dev --prefix frontend",
+    "preview": "npm run preview --prefix frontend"
+  }
+}

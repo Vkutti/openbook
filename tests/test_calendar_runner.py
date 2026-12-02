@@ -206,3 +206,37 @@ def test_always_open_reanchors_when_sim_ahead_of_wall(tmp_path):
     moved = runner.poll()
     assert moved.target_tick == ahead + 3
     assert moved.current_tick == ahead + 3
+
+
+def test_always_open_skips_huge_catchup_after_wall_jump(tmp_path):
+    """Railway sleep freezes the process; on wake, don't replay hours of ticks."""
+    seed_everything(13)
+    companies = build_companies()
+    sim = Simulation(
+        Exchange(),
+        build_traders(list(companies.keys()))[:20],
+        companies=companies,
+        days=1,
+        economy=Economy(0.05),
+        seed=13,
+        live_mode=True,
+    )
+    clock = ManualClock(datetime(2024, 6, 3, 12, 0, tzinfo=EXCHANGE_TZ))
+    runner = LiveRunner(
+        sim,
+        clock=clock,
+        session_mode="always_open",
+        time_scale=60.0,
+        runs_dir=tmp_path,
+        auto_restore=False,
+    )
+    runner.max_always_open_catchup = 5
+    runner.poll()
+    before = runner.simulation.current_tick
+    # Jump wall clock by ~2 hours of sim minutes (time_scale=60 → 120 ticks)
+    clock.sleep(120)
+    status = runner.poll()
+    # Re-anchored: advance at most max_always_open_catchup ticks, not +120
+    assert status.current_tick - before <= runner.max_always_open_catchup
+    assert status.phase == "continuous"
+    assert status.catching_up is False
