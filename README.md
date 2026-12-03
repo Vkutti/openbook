@@ -1,20 +1,105 @@
 # OpenBook
 
-A simulated exchange where autonomous trading agents interact through a centralized limit order book. Batch research CLI, live market worker, FastAPI, and a React desk UI — including Supabase-backed paper trading for humans.
+**A full-stack simulated stock exchange** — autonomous agents trade on a centralized limit order book, a live worker advances the market in wall-clock time, and humans can paper-trade the same book through a Bloomberg-style React desk.
 
-## Quick start (live desk)
+Built to explore market microstructure, multi-agent systems, and production-shaped infra: FastAPI, Postgres/Supabase auth, durable day logs, checkpoints, and a deployable always-on API.
 
-Three processes share `runs/` on disk. Prefer a **separate** worker so the API never owns the matching engine:
+---
+
+## Why this project
+
+Most “trading” demos stop at a chart or a toy order form. OpenBook runs a **real matching engine** with:
+
+- **~1,000+ strategy agents** across a multi-sector universe (market makers, momentum, mean reversion, breakout, attention, and more)
+- **Session-aware time** — NYSE calendar days or continuous `always_open` for demos
+- **Live pulse** — books and tape move about once per second between sim minutes
+- **Human paper trading** on the same CLOB (Supabase JWT + Postgres wallets / inbound order queue)
+- **Observation contract** — public APIs never leak fundamentals, seeds, or privileged agent state
+
+It’s a portfolio piece for systems thinking: simulation fidelity, API design, real-time UX, and ops (Docker, Fly.io, Vercel).
+
+---
+
+## Live demo
+
+| | |
+|--|--|
+| **Desk (Vercel)** | https://openbook-ten-nu.vercel.app |
+| **API (Fly.io)** | https://openbook-ase.fly.dev |
+| **Health** | https://openbook-ase.fly.dev/health |
+
+Sign in via **Account** (top right). First login creates a **$100k** paper wallet.
+
+> Fly trial orgs stop Machines after a few minutes without a payment method — if the desk shows offline, check `/health` and [fly.io/trial](https://fly.io/trial).
+
+---
+
+## What you can do in the UI
+
+| Route | What it is |
+|-------|------------|
+| `/` | Live terminal — chart, order book, time & sales, headlines, paper ticket |
+| `/trade` | Three-column trade desk — symbols, ticket, positions / working orders |
+| `/overview` | Composite mid, movers, news (cached desk bundle) |
+| `/markets` | Sector browser + company profiles |
+| `/agents` | Public strategy fill aggregates |
+| `/portfolio` | **My Paper** wallet or simulated **Desk** MTM |
+| `/activity` | Public feed + your paper fills when signed in |
+
+---
+
+## How it works
+
+```
+┌─────────────┐     inbound_orders      ┌──────────────────┐
+│  React desk │ ───────────────────────► │  FastAPI (Fly)   │
+│  (Vercel)   │ ◄── REST / WS tail ───── │  + LiveWorker    │
+└─────────────┘                          │  (embedded)      │
+                                         └────────┬─────────┘
+                                                  │ match + pulse
+                                                  ▼
+                                         ┌──────────────────┐
+                                         │  Simulation /    │
+                                         │  Exchange CLOB   │
+                                         │  + NPC agents    │
+                                         └────────┬─────────┘
+                                                  │ append
+                                                  ▼
+                                         runs/live/YYYY-MM-DD/
+                                         events.jsonl + checkpoints
+                                                  │
+                                         Supabase Postgres
+                                         (wallets, fills, queue)
+```
+
+1. **`LiveRunner`** maps wall clock → sim ticks (1 tick = 1 trading minute), pulses a subset of agents between minutes, and writes an append-only day log.
+2. **API** tails that log for WebSocket/REST desk views; paper orders land in Postgres and are drained into the book by the worker.
+3. **Checkpoints** pickle sim state so a restart can resume instead of replaying the whole day.
+4. **Desk cache** (`api/live_cache.py`) builds snapshot / strategies / series in **one JSONL pass** with a short TTL so Overview doesn’t N× scan the file.
+
+### Time & sessions
+
+- **`nyse`** — trade 09:30–16:00 ET on exchange calendars; catch up if the process wakes late.
+- **`always_open`** — continuous calendar for demos (production default on Fly).
+- Catch-up is **budgeted per poll** so a long pause can’t block the GIL past Fly health timeouts.
+
+---
+
+## Quick start (local)
+
+Three processes sharing `runs/` — prefer a **separate** worker so the API doesn’t own matching:
 
 ```bash
-# optional: load .env (Supabase auth + DATABASE_URL)
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env   # then fill Supabase / secrets
+
 set -a; . ./.env; set +a
 
-# 1) Market worker (always_open = continuous calendar; 1 sim minute ≈ 60 wall seconds)
+# 1) Market worker
 ASE_SESSION=always_open ASE_AUTH_BACKEND=supabase \
   .venv/bin/python -m engine.live_worker --session always_open --step-ms 100
 
-# 2) API (tails the live day log; does not embed the worker)
+# 2) API (tails the day log; does not embed the worker)
 ASE_SESSION=always_open ASE_SEPARATE_WORKER=1 ASE_LIVE=0 ASE_AUTH_BACKEND=supabase \
   .venv/bin/uvicorn api.app:app --host 127.0.0.1 --port 8000
 
@@ -24,108 +109,81 @@ cd frontend && npm install && npm run dev -- --host 127.0.0.1 --port 5173
 
 - UI: http://127.0.0.1:5173/
 - API: http://127.0.0.1:8000/
-- Session: `--session always_open` or `nyse` (also `ASE_SESSION`)
 
-Without Supabase env vars, the API falls back to **file** auth (`ASE_AUTH_BACKEND=file` / `ASE_AUTH_SECRET`).
+Without Supabase, use file auth: `ASE_AUTH_BACKEND=file` and `ASE_AUTH_SECRET`.
 
-Production: Vercel (SPA) + Fly.io (Docker API + embedded worker, always-on) — see [docs/DEPLOY.md](docs/DEPLOY.md). Auth + Postgres: [docs/SUPABASE.md](docs/SUPABASE.md).
-
-Current v1 URLs (may change with custom domains):
-
-- Frontend: https://openbook-ten-nu.vercel.app
-- API (Fly): https://openbook-ase.fly.dev
-- API (Railway, legacy): https://openbook-production-17af0e6a.up.railway.app
-
-### Desk pages
-
-| Route | Role |
-|-------|------|
-| `/` | Live terminal + paper order ticket |
-| `/trade` | Three-column trade desk — symbols, ticket, positions / working orders |
-| `/overview` | Composite mid + movers (single cached desk pass) |
-| `/markets` | Sector browser + company profiles |
-| `/agents` | Public strategy fill aggregates |
-| `/portfolio` | **My Paper** wallet or simulated **Desk** MTM (all agents) |
-| `/activity` | Public feed + your paper fills when signed in |
-
-Sign in via **Account** (top right). Settings redirects there; first login creates a `$100k` paper account.
-
-### Paper trading
-
-1. Open **Account**, register or sign in (Supabase email/password, or local file auth).
-2. Place orders from **Trade** or the Terminal **Paper Ticket** (limit/market, long-only).
-3. The API enqueues to Postgres `inbound_orders` (or `runs/accounts/inbound_orders.jsonl` in file mode); the **live worker must be running** to drain the queue into the CLOB.
-4. Open / working orders appear on Trade and Portfolio → My Paper; **Cancel** targets a resting order (and supersedes any still-pending submit). Reserved cash is tracked on the wallet.
-5. Rejected submits show as `failed` on `GET /me/orders` inbound (Trade queue strip).
-6. `GET /me/portfolio`, Portfolio → My Paper, and Activity → My Paper Fills show your book only.
-
-If the API is up but the worker is down, orders queue and never fill — check `/health` → `live_worker.running`.
-
-Key auth / paper env (see [docs/SUPABASE.md](docs/SUPABASE.md) for full detail):
+### Batch research CLI
 
 ```bash
-ASE_AUTH_BACKEND=supabase
-DATABASE_URL=postgresql://...
-SUPABASE_URL=https://….supabase.co
-SUPABASE_JWT_SECRET=…          # or JWKS URL for ES256 projects
-SUPABASE_SECRET_KEY=sb_secret_…
-
-# frontend/.env
-VITE_SUPABASE_URL=…
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_…
+.venv/bin/python main.py --days 5 --seed 42
+.venv/bin/python main.py --days 5 --seed 42 --record
+.venv/bin/pytest
 ```
 
-Apply SQL under `supabase/migrations/` (paper accounts, inbound queue, open orders, fills, logs).
+---
 
-## Performance notes
+## Paper trading
 
-Live reads use a **1s TTL single-pass desk cache** (`api/live_cache.py`): one JSONL walk builds snapshot books, strategies, per-symbol series tips, composite mid, and movers. Overview calls `/health` first (fast “connected”), then `/live/snapshot` + `/live/composite` — not 32 parallel `/live/series` scans.
+1. Register / sign in (Supabase email-password, or local file auth).
+2. Place limit/market orders from **Trade** or the Terminal ticket (long-only).
+3. API enqueues to `inbound_orders`; the **live worker must be running** to match.
+4. Working orders show on Trade / Portfolio; **Cancel** restores reserved cash.
+5. `/health` → `live_worker.ok` should be `true` when the desk is live.
 
-## Data on disk
+Migrations: `supabase/migrations/`. Details: [docs/SUPABASE.md](docs/SUPABASE.md).
 
-Default root: `runs/` (override with `ASE_RUNS_DIR`).
+---
 
-| Path | What |
+## Production
+
+| Piece | Host |
+|-------|------|
+| SPA | Vercel (`VITE_API_BASE` → API origin) |
+| API + embedded worker | Fly.io (`fly.toml`, GitHub Actions deploy) |
+| Auth + paper DB | Supabase |
+
+See [docs/DEPLOY.md](docs/DEPLOY.md). Prefer Supabase **Session pooler** for `DATABASE_URL` (IPv4). Set a non-default `ASE_AUTH_SECRET` in production even when using Supabase JWTs (legacy HMAC stays off unless you set one).
+
+`/health` returns **503** if the embedded worker thread has died (so Fly can recycle); **200** while booting; body `ok` is true only when the market is ready.
+
+---
+
+## Repository layout
+
+```
+exchange/      Limit order book, market state, trades
+engine/        LiveWorker + LiveRunner (session clock, pulse, checkpoints)
+company/       Profiles, economy, politics, competition shocks
+traders/       NPC strategies + PaperTrader
+simulation/    Simulation core, paper bridge, live recorder, day store
+api/           FastAPI — live desk, auth, paper store, desk cache
+frontend/      React desk (Terminal, Trade, Overview, …)
+supabase/      SQL migrations for paper trading
+docs/          DEPLOY.md, SUPABASE.md
+main.py        Batch CLI
+tests/         pytest suite
+```
+
+### Data on disk (`ASE_RUNS_DIR`, default `runs/`)
+
+| Path | Role |
 |------|------|
-| `runs/live/<YYYY-MM-DD>/events.jsonl` | Append-only live event log (books, trades, portfolio, …) |
-| `runs/live/<YYYY-MM-DD>/meta.json` | Day metadata |
-| `runs/live/<YYYY-MM-DD>/ticks.idx` | Byte offsets by sim tick |
-| `runs/live/<YYYY-MM-DD>/checkpoints/` | Worker restart snapshots |
-| `runs/live/current.json` | Active live day pointer |
-| `runs/accounts/users.json` | File-auth users (when not on Supabase) |
-| `runs/accounts/user_*.json` | Per-user paper wallets / fills (file mode) |
-| `runs/accounts/inbound_orders.jsonl` | API → worker order queue (file mode) |
+| `runs/live/<date>/events.jsonl` | Live tape (books, trades, headlines, …) |
+| `runs/live/<date>/meta.json` / `ticks.idx` | Day metadata + byte index |
+| `runs/live/<date>/checkpoints/` | Restart snapshots |
+| `runs/accounts/` | File-mode users / inbound queue |
 | `runs/<run_id>/` | Batch `--record` runs |
 
-With Supabase, wallets, inbound orders, open orders, and fills live in Postgres; the live tape still lands under `runs/live/`.
+With Supabase, wallets and the order queue live in Postgres; the tape still lands under `runs/live/`.
 
-## Batch research
+---
 
-```bash
-python main.py --days 5 --seed 42
-python main.py --days 5 --seed 42 --record
-pytest
-```
+## Stack
 
-## Time & session
+**Python** — FastAPI, uvicorn, psycopg, PyJWT · **Sim** — custom CLOB + multi-agent event queue · **Frontend** — React, Vite, Supabase JS · **Ops** — Docker, Fly.io, Vercel, GitHub Actions
 
-- **1 tick = 1 trading minute.** NYSE day → 390 ticks.
-- **`always_open`:** wall clock advances sim minutes; ~1 Hz live pulse between minutes.
-- Public payloads never expose `fundamental_value`, `fundamental_price`, raw `magnitude`, or seeds.
+---
 
-## Layout
+## License / disclaimer
 
-```
-exchange/      OrderBook, MarketState
-engine/        live_worker / LiveRunner (drains paper inbound)
-company/       profiles, economy, politics, competition
-traders/       NPC strategies + PaperTrader
-simulation/    Simulation, portfolio_public, paper_bridge, live recorder
-api/           FastAPI live + auth + paper store + live_cache
-frontend/      Terminal, Trade, Overview, Markets, Agents, Portfolio, Activity
-supabase/      paper trading migrations
-runs/          live logs (+ file-mode accounts; gitignored)
-main.py        Batch CLI
-tests/
-docs/          DEPLOY.md, SUPABASE.md
-```
+Research and demo software. **Not a real exchange.** No real money, no investment advice.

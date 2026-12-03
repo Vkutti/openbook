@@ -16,7 +16,8 @@ from simulation.run_store import iter_events, load_meta
 
 _lock = threading.RLock()
 _cache: dict[str, tuple[float, Any]] = {}
-DEFAULT_TTL_SEC = 1.0
+# Desk polls ~1Hz; longer TTL cuts repeat full-day JSONL walks within a sim minute.
+DEFAULT_TTL_SEC = 2.5
 
 
 def _get(key: str):

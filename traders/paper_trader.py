@@ -21,6 +21,11 @@ class PaperTrader:
         self.symbol = symbol
         self.order_ttl = 60
         self.average_wait = 10_000  # rarely scheduled by sim pulse
+        # Worker skips Postgres/file sync when False (see paper_bridge.sync_all).
+        self._paper_dirty = True
+
+    def mark_paper_dirty(self):
+        self._paper_dirty = True
 
     def decide_action(self, market_state):
         return None

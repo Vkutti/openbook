@@ -247,7 +247,16 @@ def test_sync_all_paper_traders_persists(tmp_path):
     pb.save_account(account, runs_dir=tmp_path)
     trader = ensure_paper_trader(sim, account)
     trader.money = 11_000.0
+    trader.mark_paper_dirty()
     n = sync_all_paper_traders(sim, runs_dir=tmp_path)
     assert n >= 1
     loaded = pb.load_account("user:sync", runs_dir=tmp_path)
     assert abs(float(loaded["cash"]) - 11_000.0) < 0.01
+    # Clean wallets are skipped unless force=True
+    trader.money = 10_500.0
+    skipped = sync_all_paper_traders(sim, runs_dir=tmp_path, force=False)
+    assert skipped == 0
+    forced = sync_all_paper_traders(sim, runs_dir=tmp_path, force=True)
+    assert forced >= 1
+    loaded = pb.load_account("user:sync", runs_dir=tmp_path)
+    assert abs(float(loaded["cash"]) - 10_500.0) < 0.01

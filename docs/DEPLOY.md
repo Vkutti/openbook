@@ -91,7 +91,9 @@ curl -fsS https://openbook-ase.fly.dev/health
 curl -fsS https://openbook-ase.fly.dev/auth/mode
 ```
 
-Expect `production: true`, then after warmup `live_worker.ok: true` / `running: true`, and `mode: supabase`.
+Expect `production: true`, then after warmup body `ok: true` with `live_worker.ok: true` / `running: true`, and `mode: supabase`.
+
+`/health` stays **200** while the embedded worker is still booting (so Fly’s grace period can finish). If the worker thread dies, `/health` returns **503** so Fly can recycle the Machine. Prefer Supabase **Session pooler** for `DATABASE_URL`, and set a non-default `ASE_AUTH_SECRET` even in Supabase mode.
 
 - Site title **OpenBook**; Account sign-in works.
 - Overview / Terminal show live books and headlines.

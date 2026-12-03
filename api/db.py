@@ -40,6 +40,14 @@ def _get_pool():
         from psycopg.rows import dict_row
         from psycopg_pool import ConnectionPool
 
+        # Prefer Supabase Session pooler (IPv4). Direct db.*.supabase.co is
+        # often IPv6-only and will burn connect_timeout on some hosts.
+        if "db." in url and ".supabase.co" in url and "pooler.supabase.com" not in url:
+            _log.warning(
+                "DATABASE_URL looks like a direct Supabase host; prefer the "
+                "Session pooler URI from Dashboard → Connect for reliable IPv4"
+            )
+
         # Short checkout timeout: never stall the live poll loop (~1Hz desk) when
         # Postgres is unreachable (e.g. IPv6-only direct host from Railway).
         checkout_timeout = float(os.environ.get("ASE_DB_POOL_TIMEOUT", "2"))

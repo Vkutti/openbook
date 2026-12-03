@@ -20,11 +20,22 @@ SESSION_TTL_SEC = 60 * 60 * 24 * 14  # 14 days
 DEFAULT_PAPER_CASH = 100_000.0
 MAX_ORDER_QTY = 5_000
 MAX_ORDER_NOTIONAL = 250_000.0
+_DEFAULT_AUTH_SECRET = "dev-openbook-secret-change-me"
 
 
 def _secret() -> bytes:
-    raw = os.environ.get("ASE_AUTH_SECRET", "dev-openbook-secret-change-me")
+    raw = os.environ.get("ASE_AUTH_SECRET") or _DEFAULT_AUTH_SECRET
     return raw.encode("utf-8")
+
+
+def legacy_hmac_enabled() -> bool:
+    """Legacy ``user|name|exp`` HMAC tokens — off in production unless a real secret is set."""
+    from api.settings import env_bool
+
+    secret = (os.environ.get("ASE_AUTH_SECRET") or "").strip()
+    if secret and secret != _DEFAULT_AUTH_SECRET:
+        return True
+    return not env_bool("ASE_PRODUCTION", False)
 
 
 def supabase_jwt_secret() -> Optional[str]:
@@ -347,11 +358,11 @@ def current_user(
     user = None
     if auth_mode() == "supabase":
         user = _verify_supabase_jwt(bearer or "")
-        if user is None and bearer:
+        if user is None and bearer and legacy_hmac_enabled():
             user = _verify_legacy(bearer)
     else:
         token = ase_session or bearer
-        user = _verify_legacy(token or "")
+        user = _verify_legacy(token or "") if legacy_hmac_enabled() else None
         if user is None and bearer:
             user = _verify_supabase_jwt(bearer)
 

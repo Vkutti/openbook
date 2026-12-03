@@ -359,6 +359,8 @@ class Simulation:
                         trader.shares = int(by_sym.get(sym) or 0)
                 else:
                     trader.shares += qty
+        if hasattr(trader, "mark_paper_dirty"):
+            trader.mark_paper_dirty()
 
     def _refund_all_resting(self):
         for trader in self.traders:

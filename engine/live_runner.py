@@ -103,6 +103,11 @@ class LiveRunner:
         # After Railway sleep, skip long catch-up (keep desk live).
         # Default 30 sim minutes ≈ half hour wall at time_scale=1.
         self.max_always_open_catchup = 30
+        # Never drain a large tick gap in one poll — protects the GIL /health.
+        self.catchup_ticks_per_poll = 3
+        # Full paper wallet rewrite at most this often (dirty traders sync sooner).
+        self.paper_sync_every_sec = 5.0
+        self._last_paper_sync_wall = 0.0
 
         self.simulation.live_mode = True
         if self.recorder is not None:
@@ -367,8 +372,10 @@ class LiveRunner:
         if target is not None:
             self._ensure_horizon(target)
             if self.simulation.current_tick < target:
-                catching_up = target - self.simulation.current_tick > 1
-                self.simulation.advance_to(target)
+                gap = target - self.simulation.current_tick
+                catching_up = gap > 1
+                budget = max(1, int(getattr(self, "catchup_ticks_per_poll", 3) or 3))
+                self.simulation.advance_to(self.simulation.current_tick + min(gap, budget))
 
         tick_for_events = (
             target if target is not None else self.simulation.current_tick
@@ -413,11 +420,24 @@ class LiveRunner:
                         sync_all_paper_traders,
                     )
 
-                    drain_inbound_orders(
+                    applied = drain_inbound_orders(
                         self.simulation, runs_dir=self.runs_dir, max_orders=32
                     )
-                    # Persist paper wallets after TTL/pulse refunds that skip inbound.
-                    sync_all_paper_traders(self.simulation, runs_dir=self.runs_dir)
+                    # Dirty traders sync immediately; force a full pass periodically
+                    # so expiry/TTL refunds still land in Postgres.
+                    sync_every = float(getattr(self, "paper_sync_every_sec", 5.0) or 5.0)
+                    force = (
+                        applied > 0
+                        or catching_up
+                        or (now_mono - self._last_paper_sync_wall) >= sync_every
+                    )
+                    sync_all_paper_traders(
+                        self.simulation,
+                        runs_dir=self.runs_dir,
+                        force=force,
+                    )
+                    if force:
+                        self._last_paper_sync_wall = now_mono
                 except Exception:
                     import logging
 

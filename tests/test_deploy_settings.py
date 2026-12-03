@@ -51,6 +51,16 @@ def test_cors_origin_regex(monkeypatch):
     assert settings.cors_origin_regex() == r"https://.*\.vercel\.app"
 
 
+def test_legacy_hmac_disabled_in_production_without_secret(monkeypatch):
+    from api import auth as auth_mod
+
+    monkeypatch.setenv("ASE_PRODUCTION", "1")
+    monkeypatch.delenv("ASE_AUTH_SECRET", raising=False)
+    assert auth_mod.legacy_hmac_enabled() is False
+    monkeypatch.setenv("ASE_AUTH_SECRET", "a-real-production-secret")
+    assert auth_mod.legacy_hmac_enabled() is True
+
+
 def test_max_ws_env(monkeypatch):
     monkeypatch.setenv("ASE_MAX_WS", "3")
     assert settings.max_websocket_connections() == 3
@@ -105,6 +115,21 @@ def test_health_reports_ws_limit(monkeypatch):
     assert body["ok"] is True
     assert body["ws_limit"] == 17
     assert "ws_clients" in body
+
+
+def test_health_503_when_embedded_worker_dead(monkeypatch):
+    monkeypatch.setenv("ASE_LIVE", "1")
+    monkeypatch.delenv("ASE_SEPARATE_WORKER", raising=False)
+    import api.app as app_mod
+    from engine.live_worker import LiveWorker
+
+    dead = LiveWorker()
+    monkeypatch.setattr(app_mod, "WORKER", dead)
+    client = TestClient(app_mod.app)
+    res = client.get("/health")
+    assert res.status_code == 503
+    assert res.json()["ok"] is False
+    assert res.json()["live_worker"]["running"] is False
 
 
 def test_cors_header_on_health_dev():

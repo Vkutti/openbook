@@ -4,10 +4,12 @@
 # First-time (once per app):
 #   fly apps create openbook-ase
 #   fly volumes create ase_data --size 3 --region iad
-#   fly secrets set ASE_CORS_ORIGINS=... DATABASE_URL=... SUPABASE_URL=... \
+#   fly secrets set ASE_CORS_ORIGINS=... ASE_CORS_ORIGIN_REGEX='https://.*\.vercel\.app' \
+#     ASE_AUTH_SECRET=... DATABASE_URL=... SUPABASE_URL=... \
 #     SUPABASE_JWT_SECRET=... SUPABASE_SECRET_KEY=...
 #
 # Do NOT set ASE_LIVE=0 or ASE_SEPARATE_WORKER=1 (embedded worker).
+# Prefer Supabase Session pooler for DATABASE_URL (IPv4).
 
 app = "openbook-ase"
 primary_region = "iad"

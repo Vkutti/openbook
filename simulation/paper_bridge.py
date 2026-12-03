@@ -200,18 +200,24 @@ def persist_paper_trader_state(simulation, trader: PaperTrader, runs_dir=None):
         account["shares"] = {k: int(v) for k, v in by_sym.items() if int(v or 0) > 0}
         trader.shares_by_symbol = dict(account["shares"])
     _persist_open_orders(account, simulation, runs_dir=runs_dir)
+    if hasattr(trader, "_paper_dirty"):
+        trader._paper_dirty = False
 
 
-def sync_all_paper_traders(simulation, runs_dir=None) -> int:
-    """Persist every in-memory PaperTrader after TTL/halt/pulse refunds."""
+def sync_all_paper_traders(simulation, runs_dir=None, force: bool = False) -> int:
+    """Persist PaperTraders. Skips clean wallets unless ``force`` (periodic safety)."""
     n = 0
     for trader in list(getattr(simulation, "traders", []) or []):
         if not isinstance(trader, PaperTrader):
+            continue
+        if not force and not getattr(trader, "_paper_dirty", True):
             continue
         try:
             persist_paper_trader_state(simulation, trader, runs_dir=runs_dir)
             n += 1
         except Exception:
+            if hasattr(trader, "mark_paper_dirty"):
+                trader.mark_paper_dirty()
             continue
     return n
 
@@ -375,6 +381,8 @@ def _apply_order(
         _sync_account_from_trader(account, trader, symbol)
         save_account(account, runs_dir=runs_dir)
         _persist_open_orders(account, simulation, runs_dir=runs_dir)
+        if hasattr(trader, "_paper_dirty"):
+            trader._paper_dirty = False
         return True, None
 
     if not symbol or symbol not in simulation.companies:
@@ -461,6 +469,8 @@ def _apply_order(
 
         save_account(account, runs_dir=runs_dir)
         _persist_open_orders(account, simulation, runs_dir=runs_dir, client_order_id=client_oid)
+        if hasattr(trader, "_paper_dirty"):
+            trader._paper_dirty = False
         return True, None
     except Exception as exc:
         return False, str(exc)[:200]

@@ -196,14 +196,26 @@ def _safe_run_id(run_id: str) -> str:
 
 @app.get("/health")
 def health():
+    """Liveness for Fly + desk.
+
+    - HTTP 503 only when the embedded worker thread has died (ask Fly to recycle).
+    - HTTP 200 while booting so the grace period can finish.
+    - Body ``ok`` is true only when the market worker is ready (or not embedded).
+    """
+    from fastapi.responses import JSONResponse
+
     day = current_day_meta(runs_dir=RUNS_DIR)
     with _ws_lock:
         ws_clients = _ws_clients
-    return {
-        "ok": True,
+    worker = WORKER.status()
+    embedded = should_start_embedded_worker()
+    market_ready = (not embedded) or bool(worker.get("ok"))
+    worker_alive = (not embedded) or bool(worker.get("running"))
+    body = {
+        "ok": market_ready,
         "service": "ase",
         "version": "0.5.0",
-        "live_worker": WORKER.status(),
+        "live_worker": worker,
         "current_day": day.get("run_id") if day else None,
         "hub": HUB.status() if HUB.engine is not None else {"ok": False},
         "ws_clients": ws_clients,
@@ -211,6 +223,9 @@ def health():
         "runs_dir_configured": True,
         "production": env_bool("ASE_PRODUCTION", False),
     }
+    if embedded and not worker_alive:
+        return JSONResponse(body, status_code=503)
+    return body
 
 
 @app.get("/session")
@@ -245,20 +260,19 @@ def get_session():
                 except RuntimeError:
                     nxt = None
 
-    days = list_days(runs_dir=RUNS_DIR)
-    # Prefer a finished session (has day_summary); else the latest day with ticks.
-    latest = None
+    # Prefer the live pointer / worker day — avoid scanning every events.jsonl
+    # for day_summary on each desk poll (that path is O(days × file size)).
+    latest = current_day_meta(runs_dir=RUNS_DIR)
     latest_summary = None
-    for day in reversed(days):
+    if latest and not is_open:
         try:
-            latest_summary = day_summary_event(day["run_id"], runs_dir=RUNS_DIR)
+            latest_summary = day_summary_event(latest["run_id"], runs_dir=RUNS_DIR)
             latest_summary["seed"] = None
             latest_summary["available"] = True
-            latest = day
-            break
         except (FileNotFoundError, json.JSONDecodeError, ValueError, OSError, KeyError):
-            continue
+            latest_summary = None
     if latest is None:
+        days = list_days(runs_dir=RUNS_DIR)
         for day in reversed(days):
             if (day.get("max_tick") or 0) > 0:
                 latest = day
