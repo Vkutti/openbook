@@ -23,6 +23,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api.logging_setup import configure_logging
 from api.settings import (
+    cors_origin_regex,
     cors_origins,
     env_bool,
     max_websocket_connections,
@@ -63,6 +64,7 @@ log = logging.getLogger("ase-api")
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 RUNS_DIR = Path(DEFAULT_RUNS_DIR)
 ALLOWED_ORIGINS = cors_origins()
+CORS_ORIGIN_REGEX = cors_origin_regex()
 
 _ws_lock = threading.Lock()
 _ws_clients = 0
@@ -179,6 +181,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=CORS_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],

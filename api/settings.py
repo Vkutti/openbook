@@ -46,6 +46,16 @@ def cors_origins() -> list[str]:
     return list(DEFAULT_DEV_ORIGINS)
 
 
+def cors_origin_regex() -> str | None:
+    """Optional ASE_CORS_ORIGIN_REGEX for Vercel preview URLs, etc.
+
+    Starlette matches this in addition to the explicit allowlist. Empty / unset
+    disables regex matching.
+    """
+    raw = os.environ.get("ASE_CORS_ORIGIN_REGEX", "").strip()
+    return raw or None
+
+
 def max_websocket_connections() -> int:
     return max(1, env_int("ASE_MAX_WS", 64))
 

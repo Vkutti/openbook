@@ -44,6 +44,13 @@ def test_cors_origins_explicit_list(monkeypatch):
     ]
 
 
+def test_cors_origin_regex(monkeypatch):
+    monkeypatch.delenv("ASE_CORS_ORIGIN_REGEX", raising=False)
+    assert settings.cors_origin_regex() is None
+    monkeypatch.setenv("ASE_CORS_ORIGIN_REGEX", r"https://.*\.vercel\.app")
+    assert settings.cors_origin_regex() == r"https://.*\.vercel\.app"
+
+
 def test_max_ws_env(monkeypatch):
     monkeypatch.setenv("ASE_MAX_WS", "3")
     assert settings.max_websocket_connections() == 3

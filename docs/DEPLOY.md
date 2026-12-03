@@ -42,6 +42,7 @@ fly volumes create ase_data --size 3 --region iad
 
 fly secrets set \
   ASE_CORS_ORIGINS=https://openbook-ten-nu.vercel.app \
+  ASE_CORS_ORIGIN_REGEX='https://.*\.vercel\.app' \
   DATABASE_URL='postgresql://postgres.PROJECT:PASS@aws-0-REGION.pooler.supabase.com:5432/postgres' \
   SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
   SUPABASE_JWT_SECRET=https://YOUR_PROJECT.supabase.co/auth/v1/.well-known/jwks.json \
@@ -78,7 +79,7 @@ Non-secret defaults live in `fly.toml` `[env]` (`ASE_PRODUCTION`, `ASE_SESSION=a
    VITE_SUPABASE_PUBLISHABLE_KEY=…
    ```
 2. Redeploy the frontend (`VITE_*` are **build-time**).
-3. Ensure Fly `ASE_CORS_ORIGINS` includes `https://openbook-ten-nu.vercel.app` (and preview origins if needed).
+3. Ensure Fly `ASE_CORS_ORIGINS` includes `https://openbook-ten-nu.vercel.app`. For Vercel preview URLs, set `ASE_CORS_ORIGIN_REGEX=https://.*\.vercel\.app`.
 4. Supabase Auth redirect allowlist should include the Vercel origin.
 
 See [`frontend/.env.production.example`](../frontend/.env.production.example).
