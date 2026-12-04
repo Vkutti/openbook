@@ -6,6 +6,8 @@
 #        Name:  FLY_API_TOKEN
 #        Value: <token from step 1>
 #   3. Ensure the Fly app + volume + secrets already exist (see docs/DEPLOY.md).
+#
+# Always --ha=false so Free plan stays at one Machine.
 
 name: Fly Deploy
 
@@ -39,7 +41,13 @@ jobs:
 
       - uses: superfly/flyctl-actions/setup-flyctl@master
 
-      - name: Deploy to Fly.io
-        run: flyctl deploy --remote-only
+      - name: Deploy to Fly.io (single Machine)
+        run: flyctl deploy --remote-only --ha=false
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: Free-plan machine invariants
+        run: bash scripts/fly_budget_guard.sh check
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_APP: openbook-ase

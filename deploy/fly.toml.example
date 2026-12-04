@@ -1,20 +1,21 @@
-# Canonical always-on config lives at repo-root `fly.toml`.
-# Copy/adjust that file (app name + region) — do not use the old split-worker flags.
+# Canonical Free-plan / NYSE-hours config lives at repo-root `fly.toml`.
 #
-# Embedded worker (recommended, matches Railway):
+# Embedded worker:
 #   - Leave ASE_LIVE unset / do not set ASE_SEPARATE_WORKER=1
-#   - ASE_SESSION=always_open
-#   - auto_stop_machines = "off", min_machines_running = 1
+#   - ASE_SESSION=nyse (regular hours)
+#   - 512MB shared-cpu-1x, one Machine (--ha=false)
+#   - min_machines_running = 0, auto_start_machines = false
 #   - Volume mount /data → ASE_RUNS_DIR=/data/runs
+#   - Session schedule: .github/workflows/fly-session-schedule.yml
 #
 # First-time:
 #   fly apps create openbook-ase
 #   fly volumes create ase_data --size 3 --region iad
-#   fly secrets set ASE_CORS_ORIGINS=... DATABASE_URL=... SUPABASE_URL=... \
-#     SUPABASE_JWT_SECRET=... SUPABASE_SECRET_KEY=...
-#   fly deploy
+#   fly secrets set ASE_CORS_ORIGINS=... ASE_AUTH_SECRET=... DATABASE_URL=... \
+#     SUPABASE_URL=... SUPABASE_JWT_SECRET=... SUPABASE_SECRET_KEY=...
+#   fly deploy --ha=false
 #
-# GitHub: see .github/workflows/fly-deploy.yml (needs FLY_API_TOKEN secret).
+# GitHub: FLY_API_TOKEN secret; optional ASE_FLY_BUDGET_FORCE_STOP variable.
 
 app = "openbook-ase"
 primary_region = "iad"
@@ -24,11 +25,11 @@ primary_region = "iad"
 
 [env]
   ASE_PRODUCTION = "1"
-  ASE_SESSION = "always_open"
+  ASE_SESSION = "nyse"
   ASE_RUNS_DIR = "/data/runs"
   ASE_LOG_JSON = "1"
   ASE_LOG_LEVEL = "INFO"
-  ASE_MAX_WS = "64"
+  ASE_MAX_WS = "16"
   ASE_AUTH_BACKEND = "supabase"
   ASE_BOOK_INTERVAL_SEC = "2.0"
 
@@ -36,20 +37,20 @@ primary_region = "iad"
   internal_port = 8000
   force_https = true
   auto_stop_machines = "off"
-  auto_start_machines = true
-  min_machines_running = 1
+  auto_start_machines = false
+  min_machines_running = 0
   processes = ["app"]
 
   [[http_service.checks]]
     interval = "20s"
     timeout = "5s"
-    grace_period = "60s"
+    grace_period = "90s"
     method = "GET"
     path = "/health"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "1gb"
+  memory = "512mb"
 
 [mounts]
   source = "ase_data"

@@ -1,5 +1,11 @@
-# OpenBook API + embedded live worker (always-on).
-# Deploy: fly deploy   |   GitHub: .github/workflows/fly-deploy.yml
+# OpenBook API + embedded live worker (NYSE regular hours on Fly Free).
+# Deploy: fly deploy --ha=false   |   GitHub: .github/workflows/fly-deploy.yml
+#
+# Cost posture (personal Free plan, ~$5/mo allowance):
+#   - shared-cpu-1x / 512MB — do NOT raise memory (1GB alone exceeds $5)
+#   - One Machine only (--ha=false); min_machines_running = 0
+#   - Machine runs ~9:20–16:10 America/New_York via fly-session-schedule.yml
+#   - auto_start_machines = false so after-hours traffic cannot wake billing
 #
 # First-time (once per app):
 #   fly apps create openbook-ase
@@ -10,6 +16,7 @@
 #
 # Do NOT set ASE_LIVE=0 or ASE_SEPARATE_WORKER=1 (embedded worker).
 # Prefer Supabase Session pooler for DATABASE_URL (IPv4).
+# Never click Upgrade to Pay As You Go — exceeding $5 auto-bills the whole month.
 
 app = "openbook-ase"
 primary_region = "iad"
@@ -19,11 +26,11 @@ primary_region = "iad"
 
 [env]
   ASE_PRODUCTION = "1"
-  ASE_SESSION = "always_open"
+  ASE_SESSION = "nyse"
   ASE_RUNS_DIR = "/data/runs"
   ASE_LOG_JSON = "1"
   ASE_LOG_LEVEL = "INFO"
-  ASE_MAX_WS = "64"
+  ASE_MAX_WS = "16"
   ASE_AUTH_BACKEND = "supabase"
   ASE_BOOK_INTERVAL_SEC = "2.0"
 
@@ -31,20 +38,20 @@ primary_region = "iad"
   internal_port = 8000
   force_https = true
   auto_stop_machines = "off"
-  auto_start_machines = true
-  min_machines_running = 1
+  auto_start_machines = false
+  min_machines_running = 0
   processes = ["app"]
 
   [[http_service.checks]]
     interval = "20s"
     timeout = "5s"
-    grace_period = "60s"
+    grace_period = "90s"
     method = "GET"
     path = "/health"
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "1gb"
+  memory = "512mb"
 
 [mounts]
   source = "ase_data"

@@ -2,112 +2,151 @@
 
 | Shape | When |
 |-------|------|
-| **Fly.io (recommended prod)** | Single Docker Machine: API + **embedded** live worker + volume at `/data` (always-on) |
-| **Railway** | Same shape; free plan **sleeps** when idle |
+| **Fly.io (recommended prod)** | Single 512MB Machine: API + embedded worker; **NYSE hours only** (Free plan) |
+| **Railway** | Same Docker shape; free plan **sleeps** when idle (tape freezes — demo only) |
 | **Docker Compose** | Sibling `worker` + `api` sharing `ase-data` (local / multi-process) |
 
 Frontend ships on **Vercel** and talks to the public API origin via `VITE_API_BASE`.
 
-Prefer deploys / restarts **outside** 9:30–16:00 America/New_York if you use `ASE_SESSION=nyse`.
+Prefer deploys / restarts **outside** 9:30–16:00 America/New_York.
 
 ## Live URLs
 
 | Piece | URL |
 |-------|-----|
 | Frontend | https://openbook-ten-nu.vercel.app |
-| API (Railway, legacy) | https://openbook-production-17af0e6a.up.railway.app |
 | API (Fly) | https://openbook-ase.fly.dev |
+| API (Railway, legacy) | https://openbook-production-17af0e6a.up.railway.app |
 
 ---
 
-## Fly.io + Vercel (always-on)
+## Fly.io Free plan (cost guardrails)
 
-Repo already has root [`fly.toml`](../fly.toml), root [`Dockerfile`](../Dockerfile), and [`.github/workflows/fly-deploy.yml`](../.github/workflows/fly-deploy.yml).
+OpenBook is sized to stay on Fly’s **personal Free plan** (~**$5/mo** with a card).
+
+**Danger:** if usage exceeds $5, Fly **auto-upgrades to Pay As You Go and bills the whole month** from the first cent. There is no hard spend cap. Spend alerts only email.
+
+### Cost posture
+
+| Item | Setting | Why |
+|------|---------|-----|
+| VM | `shared-cpu-1x` / **512MB** | 1GB alone (~$6.70/mo) blows past $5 |
+| Count | **1 Machine** (`fly deploy --ha=false`) | Free allows few Machines; extras cost |
+| Session | `ASE_SESSION=nyse` | Accurate RTH tape; closed after hours |
+| Schedule | start ~09:20 / stop ~16:10 ET weekdays | Near-zero overnight/weekend compute |
+| Autostart | `auto_start_machines = false` | After-hours page loads must not wake billing |
+| Min running | `0` | Scheduled stops must stick |
+| WS cap | `ASE_MAX_WS=16` | Headroom on 512MB |
+| Volume | `ase_data` 3GB | Still bills while stopped; never extend past 5GB |
+
+Est. RTH-only 512MB + 3GB volume ≈ **~$1.2–1.5/mo** (comfortable under $5).
+
+### Manual dashboard steps (do these once)
+
+1. Confirm org is on **Free** (not Pay As You Go): [Billing](https://fly.io/dashboard/personal/billing)
+2. Set a **spend alert at $4**
+3. Never click **Upgrade to Pay As You Go**
+4. Never raise memory/CPU in the dashboard
+
+### Kill switch
+
+If you need to halt all compute immediately (or billing looks hot):
+
+- GitHub → Settings → Variables → Actions → `ASE_FLY_BUDGET_FORCE_STOP` = `1`
+- Or: `bash scripts/fly_budget_guard.sh stop`
+- Session schedule will keep Machines stopped while the variable is set
+
+Clear the variable and re-run **Fly Session Schedule** (action `start` or wait for next RTH window) to resume.
+
+### Workflows
+
+| Workflow | Role |
+|----------|------|
+| [fly-deploy.yml](../.github/workflows/fly-deploy.yml) | Deploy with `--ha=false` + size check |
+| [fly-session-schedule.yml](../.github/workflows/fly-session-schedule.yml) | Every 15m weekdays: start/stop for RTH |
+| [fly-budget-guard.yml](../.github/workflows/fly-budget-guard.yml) | Every 6h: enforce 1×512MB; honor force-stop |
+
+---
+
+## Fly.io + Vercel
+
+Repo has root [`fly.toml`](../fly.toml), [`Dockerfile`](../Dockerfile), and the workflows above.
 
 ### 0. Prerequisites
 
-- Supabase project with paper migrations applied ([SUPABASE.md](SUPABASE.md)).
-- Repo on GitHub: `https://github.com/Vkutti/artificial-stock-exchange`
-- Copy [`.env.example`](../.env.example) as a secrets checklist — never commit real secrets.
-- Fly account with a **payment method** ([fly.io/trial](https://fly.io/trial)). Trial orgs without a card **stop Machines after ~5 minutes**, which kills the live desk even with `auto_stop_machines = "off"`.
+- Supabase project with paper migrations ([SUPABASE.md](SUPABASE.md)).
+- Repo on GitHub with secret `FLY_API_TOKEN`.
+- Fly **Free** org with a card (needed for the $5/mo allowance / always-on during RTH).
 
 ### 1. One-time Fly bootstrap (CLI)
 
 ```bash
-# https://fly.io/docs/hands-on/install-flyctl/
 fly auth login
-
-fly apps create openbook-ase          # skip if name taken; edit fly.toml app =
+fly apps create openbook-ase          # skip if exists; edit fly.toml app =
 fly volumes create ase_data --size 3 --region iad
 
 fly secrets set \
   ASE_CORS_ORIGINS=https://openbook-ten-nu.vercel.app \
   ASE_CORS_ORIGIN_REGEX='https://.*\.vercel\.app' \
+  ASE_AUTH_SECRET='long-random-string' \
   DATABASE_URL='postgresql://postgres.PROJECT:PASS@aws-0-REGION.pooler.supabase.com:5432/postgres' \
   SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
   SUPABASE_JWT_SECRET=https://YOUR_PROJECT.supabase.co/auth/v1/.well-known/jwks.json \
   SUPABASE_SECRET_KEY=your-supabase-secret-key
 
-fly deploy
-curl -fsS https://openbook-ase.fly.dev/health
+fly deploy --ha=false
+fly scale memory 512 -a openbook-ase
 ```
 
 **Important:**
 
-- Do **not** set `ASE_LIVE=0` or `ASE_SEPARATE_WORKER=1` (embedded worker).
+- Do **not** set `ASE_LIVE=0` or `ASE_SEPARATE_WORKER=1`.
 - Do **not** set `ASE_SEED` in production.
 - Prefer Supabase **Session pooler** for `DATABASE_URL` (IPv4).
-- `fly.toml` sets `auto_stop_machines = "off"` and `min_machines_running = 1` so the desk stays up.
-- Machine size defaults to **1GB RAM** (`[[vm]]`); scale up if the worker OOMs.
-
-Non-secret defaults live in `fly.toml` `[env]` (`ASE_PRODUCTION`, `ASE_SESSION=always_open`, etc.).
+- Production session is **`nyse`** (9:30–16:00 ET). Outside RTH the Machine is stopped — FE shows offline until next open.
 
 ### 2. Deploy from GitHub
 
-1. Create a deploy token: `fly tokens create deploy -x 999999h`
-2. GitHub → repo → **Settings → Secrets and variables → Actions** → New repository secret:
-   - Name: `FLY_API_TOKEN`
-   - Value: the token
-3. Push to `main` (paths under `api/`, `Dockerfile`, `fly.toml`, …) or run the **Fly Deploy** workflow manually (**Actions → Fly Deploy → Run workflow**).
+Push to `main` or **Actions → Fly Deploy → Run workflow**. Deploy always uses `--ha=false`.
 
 ### 3. Point Vercel at Fly
 
-1. Vercel project → Environment Variables:
-   ```bash
-   VITE_API_BASE=https://openbook-ase.fly.dev
-   VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-   VITE_SUPABASE_PUBLISHABLE_KEY=…
-   ```
-2. Redeploy the frontend (`VITE_*` are **build-time**).
-3. Ensure Fly `ASE_CORS_ORIGINS` includes `https://openbook-ten-nu.vercel.app`. For Vercel preview URLs, set `ASE_CORS_ORIGIN_REGEX=https://.*\.vercel\.app`.
-4. Supabase Auth redirect allowlist should include the Vercel origin.
-
-See [`frontend/.env.production.example`](../frontend/.env.production.example).
-
-### 4. Smoke
-
 ```bash
-curl -fsS https://openbook-ase.fly.dev/health
-curl -fsS https://openbook-ase.fly.dev/auth/mode
+VITE_API_BASE=https://openbook-ase.fly.dev
+VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=…
 ```
 
-Expect `production: true`, then after warmup body `ok: true` with `live_worker.ok: true` / `running: true`, and `mode: supabase`.
+Redeploy the frontend (`VITE_*` are build-time). Keep `ASE_CORS_ORIGINS` / `ASE_CORS_ORIGIN_REGEX` in sync.
 
-`/health` stays **200** while the embedded worker is still booting (so Fly’s grace period can finish). If the worker thread dies, `/health` returns **503** so Fly can recycle the Machine. Prefer Supabase **Session pooler** for `DATABASE_URL`, and set a non-default `ASE_AUTH_SECRET` even in Supabase mode.
+### 4. Smoke (during RTH, or after manual start)
 
-- Site title **OpenBook**; Account sign-in works.
-- Overview / Terminal show live books and headlines.
-- Trade: place a limit → working orders → cancel restores cash.
+```bash
+# optional off-hours:
+# gh workflow run "Fly Session Schedule" -f action=start
+
+curl -fsS https://openbook-ase.fly.dev/health
+curl -fsS https://openbook-ase.fly.dev/auth/mode
+curl -fsS https://openbook-ase.fly.dev/session
+```
+
+Expect `production: true`, `session_mode: nyse`, and after warmup `ok: true` with `live_worker.ok: true`. `/health` returns **503** if the embedded worker thread has died.
+
+### Fallbacks when Fly is stopped
+
+| Mode | When | Accuracy |
+|------|------|----------|
+| Fly RTH | Weekday session | Continuous tape during open |
+| Local worker + API | Dev / budget stop | Accurate while your laptop runs |
+| Railway legacy | Emergency demo | Sleeps when idle — tape freezes |
 
 ---
 
 ## Railway (optional / legacy)
 
-Same Docker shape: volume at `/data`, embedded worker, `ASE_SESSION=always_open`.
+Same Docker shape: volume at `/data`, embedded worker. Free plan sleeps when idle — **not** accurate overnight. Prefer Fly RTH schedule.
 
-Free plan requires **serverless sleep** — cold `/health` may 502 while waking. Prefer Fly for always-on.
-
-Variables match the Fly secrets list above. Do not set `ASE_LIVE=0` / `ASE_SEPARATE_WORKER=1`.
+Do not set `ASE_LIVE=0` / `ASE_SEPARATE_WORKER=1`.
 
 ---
 
@@ -115,34 +154,21 @@ Variables match the Fly secrets list above. Do not set `ASE_LIVE=0` / `ASE_SEPAR
 
 ```bash
 cp .env.example .env
-# Set ASE_CORS_ORIGINS to your Vercel URL(s), comma-separated
-# Compose uses ASE_LIVE=0 + ASE_SEPARATE_WORKER=1 on the api service
 docker compose up -d --build
 curl -fsS http://127.0.0.1:8000/health
 ```
 
-Key env:
+Key env: `ASE_PRODUCTION`, `ASE_CORS_ORIGINS`, `ASE_SESSION=nyse|always_open`, `ASE_MAX_WS`, Supabase vars (see [SUPABASE.md](SUPABASE.md)).
 
-- `ASE_PRODUCTION=1` — fail-closed CORS if origins unset; time_scale locked to 1
-- `ASE_CORS_ORIGINS` — required in production (no `*`)
-- `ASE_SESSION=nyse|always_open`
-- `ASE_MAX_WS` — concurrent WebSocket cap (default 64)
-- `ASE_LOG_JSON=1` — structured stdout for containers
-- Do **not** set `ASE_SEED` in production
-- **Supabase:** `DATABASE_URL`, `SUPABASE_JWT_SECRET`, `ASE_AUTH_BACKEND=supabase` on API + worker; frontend `VITE_SUPABASE_URL` + `VITE_SUPABASE_PUBLISHABLE_KEY` (see [SUPABASE.md](SUPABASE.md))
+## Frontend (Vercel)
 
-## Frontend (Vercel) — details
-
-1. Prefer **Root Directory** = `frontend`. Root `vercel.json` also builds `frontend/` if Root Directory is `/`.
-2. Set `VITE_API_BASE=https://<your-api-host>` (Fly or Railway).
-3. Deploy; put that Vercel origin into the API’s `ASE_CORS_ORIGINS`.
-
-Locally leave `VITE_API_BASE` unset — Vite proxies `/api` and `/ws` to `127.0.0.1:8000`.
+1. Root Directory = `frontend` (or root `vercel.json`).
+2. `VITE_API_BASE=https://openbook-ase.fly.dev`
+3. Put the Vercel origin in API CORS.
 
 ## Ops notes
 
-- Single uvicorn worker (`--workers 1`) so embedded/tailer state stays coherent.
-- Worker restart resumes from the latest checkpoint under the volume.
-- `/health` reports `ws_clients`, `ws_limit`, `production`, and current live day.
+- Single uvicorn worker (`--workers 1`).
+- Worker restart resumes from checkpoints under the volume.
+- Catch-up is budgeted per poll so long pauses don’t stall `/health`.
 - Over-cap WebSocket clients get close code **1013**.
-- After long freezes/sleep, the live runner re-anchors instead of replaying hours of ticks.

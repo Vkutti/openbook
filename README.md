@@ -2,7 +2,7 @@
 
 **A full-stack simulated stock exchange** — autonomous agents trade on a centralized limit order book, a live worker advances the market in wall-clock time, and humans can paper-trade the same book through a Bloomberg-style React desk.
 
-Built to explore market microstructure, multi-agent systems, and production-shaped infra: FastAPI, Postgres/Supabase auth, durable day logs, checkpoints, and a deployable always-on API.
+Built to explore market microstructure, multi-agent systems, and production-shaped infra: FastAPI, Postgres/Supabase auth, durable day logs, checkpoints, and a deployable API (Fly Free, NYSE hours).
 
 ---
 
@@ -30,7 +30,7 @@ It’s a portfolio piece for systems thinking: simulation fidelity, API design, 
 
 Sign in via **Account** (top right). First login creates a **$100k** paper wallet.
 
-> Fly trial orgs stop Machines after a few minutes without a payment method — if the desk shows offline, check `/health` and [fly.io/trial](https://fly.io/trial).
+> Production runs **NYSE hours only** (≈9:20–16:10 America/New_York) on Fly’s Free plan so overnight compute stays near zero. Outside the session the API is down and the desk shows offline — that matches a closed market. See [docs/DEPLOY.md](docs/DEPLOY.md) for Free-plan spend guardrails (never exceed $5 or Fly auto-bills Pay As You Go).
 
 ---
 
@@ -79,8 +79,8 @@ Sign in via **Account** (top right). First login creates a **$100k** paper walle
 
 ### Time & sessions
 
-- **`nyse`** — trade 09:30–16:00 ET on exchange calendars; catch up if the process wakes late.
-- **`always_open`** — continuous calendar for demos (production default on Fly).
+- **`nyse` (production on Fly)** — trade 09:30–16:00 ET; Machine scheduled around the bell.
+- **`always_open`** — continuous calendar for local demos; ~1 Hz live pulse between minutes.
 - Catch-up is **budgeted per poll** so a long pause can’t block the GIL past Fly health timeouts.
 
 ---
@@ -139,12 +139,12 @@ Migrations: `supabase/migrations/`. Details: [docs/SUPABASE.md](docs/SUPABASE.md
 | Piece | Host |
 |-------|------|
 | SPA | Vercel (`VITE_API_BASE` → API origin) |
-| API + embedded worker | Fly.io (`fly.toml`, GitHub Actions deploy) |
+| API + embedded worker | Fly.io Free — **512MB**, **NYSE RTH schedule**, one Machine |
 | Auth + paper DB | Supabase |
 
-See [docs/DEPLOY.md](docs/DEPLOY.md). Prefer Supabase **Session pooler** for `DATABASE_URL` (IPv4). Set a non-default `ASE_AUTH_SECRET` in production even when using Supabase JWTs (legacy HMAC stays off unless you set one).
+See [docs/DEPLOY.md](docs/DEPLOY.md) for Free-plan guardrails, session cron, and the budget kill switch. Prefer Supabase **Session pooler** for `DATABASE_URL` (IPv4). Set a non-default `ASE_AUTH_SECRET` in production.
 
-`/health` returns **503** if the embedded worker thread has died (so Fly can recycle); **200** while booting; body `ok` is true only when the market is ready.
+`/health` returns **503** if the embedded worker thread has died; **200** while booting; body `ok` is true only when the market is ready.
 
 ---
 

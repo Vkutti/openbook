@@ -1,0 +1,46 @@
+# Start/stop openbook-ase around NYSE regular hours (America/New_York).
+# Keeps Free-plan compute near zero nights and weekends while the tape
+# runs continuously 09:30–16:00 ET when the Machine is up.
+#
+# Requires repo secret FLY_API_TOKEN.
+# Optional repo variable ASE_FLY_BUDGET_FORCE_STOP=1 to keep Machines stopped.
+
+name: Fly Session Schedule
+
+on:
+  schedule:
+    # Every 15 minutes on weekdays (UTC). Script applies America/New_York RTH.
+    - cron: "*/15 * * * 1-5"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "override (auto | start | stop)"
+        required: false
+        default: auto
+        type: choice
+        options:
+          - auto
+          - start
+          - stop
+
+concurrency:
+  group: fly-session-schedule
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    name: Sync Machine to RTH window
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Apply session schedule
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_APP: openbook-ase
+          ASE_FLY_BUDGET_FORCE_STOP: ${{ vars.ASE_FLY_BUDGET_FORCE_STOP }}
+          ASE_RTH_START: "09:20"
+          ASE_RTH_STOP: "16:10"
+        run: python3 scripts/fly_session_schedule.py ${{ github.event.inputs.action || 'auto' }}
